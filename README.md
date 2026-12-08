@@ -1,40 +1,130 @@
 # Vermiculate
 
-Application Mac qui génère des motifs « vermiculés » (motifs de Turing) en noir et blanc,
-directement aux dimensions voulues, pour l'impression et Illustrator.
+Vermiculate est une application macOS qui génère des motifs vermiculés inspirés des motifs de Turing. Les formes sont calculées en millimètres, puis exportées en vectoriel pour l’impression ou la retouche dans Illustrator.
 
-![L'application](docs/capture.png)
+![Aperçu de Vermiculate](docs/capture.png)
 
-## Prérequis
+## Fonctionnalités
 
-- macOS 14 ou plus récent
-- Xcode 26 ou plus récent (format d'icône)
-- [XcodeGen](https://github.com/yonaskolb/XcodeGen) : `brew install xcodegen`
-- ImageMagick, uniquement pour refaire l'icône : `brew install imagemagick`
+- formats A4, A3, A2 et A1, ou dimensions personnalisées en millimètres ;
+- orientation portrait ou paysage ;
+- réglage de la densité du motif et de la proportion de noir ;
+- aperçu pleine page et aperçu détaillé sur 10 cm ;
+- motif répétable, avec prévisualisation de quatre tuiles raccordées ;
+- fond perdu de 0 à 50 mm pour les exports destinés à l’impression ;
+- export en SVG, PDF ou PNG à 150 ou 300 dpi ;
+- inversion du noir et du blanc et, si nécessaire, ajout d’un fond blanc dans le fichier exporté ;
+- tirage aléatoire d’un nouveau motif avec `⌘R` et enregistrement avec `⌘S`.
 
-## Installation
+La densité correspond à la distance moyenne entre deux vers du motif. L’épaisseur modifie la quantité de noir, mais pas le dessin sous-jacent. Les réglages sont mémorisés entre les lancements ; le motif aléatoire courant, lui, ne l’est pas tant qu’il n’a pas été enregistré.
 
-    make install   # compile puis copie l'app dans /Applications
+## Installation depuis les sources
 
-Autres commandes : `make run` (compiler et ouvrir), `make build`, `make icon`, `make clean`.
+### Prérequis
 
-L'app est signée localement : elle est prévue pour la machine qui la compile.
+- macOS 14 ou version ultérieure ;
+- Xcode 26 ou version ultérieure ;
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen) :
+
+  ```sh
+  brew install xcodegen
+  ```
+
+ImageMagick n’est nécessaire que pour régénérer l’icône :
+
+```sh
+brew install imagemagick
+```
+
+### Compiler et lancer
+
+Depuis la racine du dépôt :
+
+```sh
+make run
+```
+
+Cette commande régénère le projet Xcode, compile l’application en configuration Release et l’ouvre. Pour l’installer dans `/Applications` :
+
+```sh
+make install
+```
+
+L’application est signée localement (signature ad hoc) : aucun compte développeur Apple n’est requis, mais le binaire est destiné à la machine qui l’a compilé.
+
+## Commandes disponibles
+
+| Commande | Effet |
+| --- | --- |
+| `make build` | Régénère le projet Xcode et compile l’application |
+| `make run` | Compile puis ouvre l’application |
+| `make install` | Compile puis copie `Vermiculate.app` dans `/Applications` |
+| `make icon` | Régénère l’icône depuis `mac/logo.png` |
+| `make clean` | Supprime les artefacts de compilation et les fichiers générés |
+
+`make install INSTALL_DIR=/chemin/vers/un/dossier` permet de choisir un autre dossier d’installation.
 
 ## Utilisation
 
-- **Format** : A4 à A1 ou dimensions libres en mm, en portrait ou paysage.
-- **Densité** : distance en mm d'un ver au suivant.
-- **Épaisseur** : part de noir, de 35 à 65 %. Elle ne change pas le dessin.
-- **Motif répétable** : les bords opposés se raccordent (le fond perdu est alors ignoré).
-- **Réglages avancés** : SVG, PDF ou PNG (150 ou 300 dpi), fond perdu, inversion, fond blanc.
-- **Random** (⌘R) tire un nouveau motif, **Save** (⌘S) l'enregistre.
+1. Choisir un format ou saisir une largeur et une hauteur personnalisées.
+2. Régler la densité et la proportion de noir.
+3. Activer au besoin le motif répétable ou les réglages avancés.
+4. Cliquer sur **Save**, choisir le format et l’emplacement, puis enregistrer le fichier.
 
-Les réglages sont mémorisés, pas le tirage : un motif non enregistré ne se retrouve pas.
+Les dimensions et le fond perdu sont exprimés en millimètres. Le fond perdu est ajouté autour des dimensions finales et est ignoré lorsqu’un motif répétable est activé. Le SVG reste transparent par défaut ; l’option **Fond blanc dans le fichier** ajoute un fond opaque.
 
-## Organisation
+## Moteur en ligne de commande
 
-- `core/` : le moteur de génération et d'export (Swift)
-- `mac/` : l'application SwiftUI
+Le moteur Swift se trouve dans `core/` et peut être utilisé sans l’interface macOS :
+
+```sh
+cd core
+swift build -c release
+./.build/release/vermiculate \
+  --width 420 \
+  --height 594 \
+  --spacing 6 \
+  --black 0.5 \
+  --seed 1 \
+  --out motif.svg
+```
+
+Options disponibles :
+
+| Option | Description |
+| --- | --- |
+| `--width mm` | Largeur du document |
+| `--height mm` | Hauteur du document |
+| `--spacing mm` | Densité, c’est-à-dire l’espacement demandé |
+| `--black 0.35-0.65` | Proportion de noir |
+| `--seed n` | Graine aléatoire ; permet de reproduire exactement un motif |
+| `--out fichier.svg` | Fichier SVG de sortie ; par défaut `vermiculate-<seed>.svg` |
+
+Pour générer une série d’exemples A2 dans `core/out/` :
+
+```sh
+cd core
+./examples.sh
+```
+
+Le CLI exporte du SVG. L’application macOS ajoute les exports PDF et PNG, ainsi que les options de fond blanc et d’inversion.
+
+## Organisation du dépôt
+
+```text
+core/
+├── Sources/VermiculateCore/   moteur de simulation, contours et exports
+├── Sources/vermiculate/       interface en ligne de commande
+└── examples.sh                génération d’exemples
+mac/
+├── Sources/                   application SwiftUI et modèle d’interface
+├── project.yml                définition XcodeGen
+└── make-icon.sh               génération de l’icône
+docs/capture.png               capture présentée dans ce README
+Makefile                       commandes de build et d’installation
+```
+
+Le moteur sépare la simulation du rendu : modifier l’épaisseur peut donc réutiliser le motif calculé, tandis qu’un changement de dimensions, de densité ou de seed déclenche une nouvelle simulation.
 
 ## Licence
 
