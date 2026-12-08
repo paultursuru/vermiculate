@@ -8,7 +8,7 @@ directement aux dimensions voulues, pour l'impression et Illustrator.
 ## Prérequis
 
 - macOS 14 ou plus récent
-- Xcode
+- Xcode 26 ou plus récent (format d'icône)
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen) : `brew install xcodegen`
 - ImageMagick, uniquement pour refaire l'icône : `brew install imagemagick`
 
