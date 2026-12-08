@@ -1,0 +1,31 @@
+name: Vermiculate
+options:
+  bundleIdPrefix: com.paultursuru
+  deploymentTarget:
+    macOS: "14.0"
+packages:
+  Vermiculate:
+    path: ../core
+targets:
+  Vermiculate:
+    type: application
+    platform: macOS
+    sources: [Sources]
+    dependencies:
+      - package: Vermiculate
+        product: VermiculateCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.paultursuru.vermiculate
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Signature locale : aucun compte développeur nécessaire.
+        CODE_SIGN_IDENTITY: "-"
+schemes:
+  Vermiculate:
+    build:
+      targets:
+        Vermiculate: all
+    run:
+      # En Debug, le calcul du motif est beaucoup trop lent.
+      config: Release

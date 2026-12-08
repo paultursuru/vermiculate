@@ -1,0 +1,250 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import VermiculateCore
+
+struct Preview: Sendable {
+    let page: NSImage
+    let detail: NSImage
+}
+
+enum FileFormat: String, CaseIterable, Identifiable, Sendable {
+    case svg, pdf, png
+    var id: String { rawValue }
+    var type: UTType {
+        switch self {
+        case .svg: return .svg
+        case .pdf: return .pdf
+        case .png: return .png
+        }
+    }
+}
+
+enum PaperSize: String, CaseIterable, Identifiable {
+    case a4 = "A4", a3 = "A3", a2 = "A2", a1 = "A1", custom = "Personnalisé"
+    var id: String { rawValue }
+    /// Largeur et hauteur en portrait, en mm.
+    var millimetres: (Int, Int)? {
+        switch self {
+        case .a4: return (210, 297)
+        case .a3: return (297, 420)
+        case .a2: return (420, 594)
+        case .a1: return (594, 841)
+        case .custom: return nil
+        }
+    }
+}
+
+private let defaults = UserDefaults.standard
+
+private func stored<T>(_ key: String, _ fallback: T) -> T {
+    defaults.object(forKey: key) as? T ?? fallback
+}
+
+@MainActor
+final class Model: ObservableObject {
+    // Tous les réglages sont mémorisés, pas le tirage.
+    @Published var width = stored("width", "420") { didSet { defaults.set(width, forKey: "width") } }
+    @Published var height = stored("height", "594") { didSet { defaults.set(height, forKey: "height") } }
+    @Published var spacing = stored("spacing", 6.0) { didSet { defaults.set(spacing, forKey: "spacing") } }
+    @Published var black = stored("black", 0.5) { didSet { defaults.set(black, forKey: "black") } }
+    @Published var tileable = stored("tileable", false) { didSet { defaults.set(tileable, forKey: "tileable") } }
+    @Published var inverted = stored("inverted", false) { didSet { defaults.set(inverted, forKey: "inverted") } }
+    @Published var bleed = stored("bleed", "0") { didSet { defaults.set(bleed, forKey: "bleed") } }
+    @Published var whiteBackground = stored("whiteBackground", false) {
+        didSet { defaults.set(whiteBackground, forKey: "whiteBackground") }
+    }
+    @Published var format = FileFormat(rawValue: stored("format", "svg")) ?? .svg {
+        didSet { defaults.set(format.rawValue, forKey: "format") }
+    }
+    @Published var dpi = stored("dpi", 300) { didSet { defaults.set(dpi, forKey: "dpi") } }
+    @Published var showRepeat = false { didSet { refresh() } }
+
+    @Published private(set) var preview: Preview?
+    @Published private(set) var isWorking = false
+    @Published var message: String?
+
+    private var seed = UInt64.random(in: .min ... .max)
+    private var pattern: VermiculatePattern?
+    private var result: VermiculateResult?
+    private var rendered: Rendered?
+    private var lastUpdate: Task<Void, Never>?
+
+    private struct Rendered: Equatable {
+        let black: Double
+        let inverted: Bool
+        let repeated: Bool
+    }
+
+    private static let maximumCells = 8_000_000.0
+    private static let maximumPixels = 200_000_000
+
+    var paperSize: PaperSize {
+        get {
+            PaperSize.allCases.first {
+                guard let (w, h) = $0.millimetres else { return false }
+                return (width == "\(w)" && height == "\(h)") || (width == "\(h)" && height == "\(w)")
+            } ?? .custom
+        }
+        set {
+            guard let (w, h) = newValue.millimetres else { return }
+            let landscape = (number(width) ?? 0) > (number(height) ?? 0)
+            width = "\(landscape ? h : w)"
+            height = "\(landscape ? w : h)"
+            refresh()
+        }
+    }
+
+    func swapOrientation() {
+        (width, height) = (height, width)
+        refresh()
+    }
+
+    private func number(_ text: String) -> Double? {
+        Double(text.replacingOccurrences(of: ",", with: "."))
+    }
+
+    private var settings: VermiculateSettings? {
+        guard let w = number(width), let h = number(height),
+              (10...5000).contains(w), (10...5000).contains(h) else { return nil }
+        let margin = tileable ? 0 : number(bleed) ?? -1
+        guard (0...50).contains(margin) else { return nil }
+        return VermiculateSettings(width: w, height: h, spacing: spacing, black: black, seed: seed,
+                                 bleed: margin, tileable: tileable)
+    }
+
+    func random() {
+        seed = .random(in: .min ... .max)
+        Task { await update() }
+    }
+
+    func refresh() {
+        Task { await update() }
+    }
+
+    /// Demande où enregistrer, puis écrit le fichier.
+    func save() {
+        Task {
+            await update()
+            guard let name = fileName else { return }
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [format.type]
+            panel.nameFieldStringValue = name
+            guard await panel.begin() == .OK, let url = panel.url else { return }
+            await write(to: url)
+        }
+    }
+
+    /// Nom proposé, absent si les réglages sont refusés.
+    var fileName: String? {
+        guard message == nil, let settings = pattern?.settings, let rendered else { return nil }
+        let base = String(format: "vermiculate_%gx%gmm_%gmm_%d_%04d", settings.width, settings.height,
+                          settings.spacing, Int((rendered.black * 100).rounded()), Int(settings.seed % 10000))
+        return base + (settings.tileable ? "_tuile" : "") + "." + format.rawValue
+    }
+
+    func write(to url: URL) async {
+        await update()
+        guard message == nil, let result else { return }
+        let format = format, white = whiteBackground, dpi = Double(dpi)
+        if format == .png {
+            let size = result.pixelSize(dpi: dpi)
+            guard size.width * size.height <= Self.maximumPixels else {
+                message = "PNG trop grand : choisis 150 dpi, ou le SVG ou le PDF."
+                return
+            }
+        }
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await Task.detached {
+                let data: Data?
+                switch format {
+                case .svg: data = Data(result.svg(whiteBackground: white).utf8)
+                case .pdf: data = result.pdfData(whiteBackground: white)
+                case .png: data = result.pngData(dpi: dpi, whiteBackground: white)
+                }
+                guard let data else { throw CocoaError(.fileWriteUnknown) }
+                try data.write(to: url, options: .atomic)
+            }.value
+        } catch {
+            message = "Impossible d'écrire le fichier : \(error.localizedDescription)"
+        }
+    }
+
+    /// Les calculs se suivent : Save attend celui qui est déjà en cours.
+    private func update() async {
+        let previous = lastUpdate
+        let next = Task {
+            await previous?.value
+            await compute()
+        }
+        lastUpdate = next
+        await next.value
+    }
+
+    /// Recalcule seulement ce qui a changé : le dessin, ou les contours.
+    private func compute() async {
+        guard var wanted = settings else {
+            message = "Dimensions : 10 à 5000 mm. Fond perdu : 0 à 50 mm."
+            return
+        }
+        guard Vermiculate.cellCount(wanted) <= Self.maximumCells else {
+            message = "Format trop grand pour cette densité : augmente l'espacement."
+            return
+        }
+        message = nil
+        wanted.black = 0.5 // l'épaisseur ne fait pas partie du dessin
+        let target = Rendered(black: black, inverted: inverted, repeated: tileable && showRepeat)
+        let reusable = pattern?.settings == wanted ? pattern : nil
+        if reusable != nil && target == rendered { return }
+
+        isWorking = true
+        defer { isWorking = false }
+        let drawing = wanted
+        let (newPattern, newResult, newPreview) = await Task.detached(priority: .userInitiated) {
+            let pattern = reusable ?? Vermiculate.simulate(drawing)
+            let result = Vermiculate.render(pattern, black: target.black, inverted: target.inverted)
+            return (pattern, result, Preview(page: draw(result, detail: false, repeated: target.repeated),
+                                             detail: draw(result, detail: true, repeated: target.repeated)))
+        }.value
+        pattern = newPattern
+        result = newResult
+        preview = newPreview
+        rendered = target
+    }
+}
+
+/// Image d'aperçu : la page (débord compris), ou un carré de 100 mm au centre.
+/// `repeated` assemble 2 × 2 tuiles pour montrer le raccord.
+private func draw(_ result: VermiculateResult, detail: Bool, repeated: Bool) -> NSImage {
+    let copies = repeated ? 2 : 1
+    let page = CGRect(x: -result.bleed, y: -result.bleed,
+                      width: (result.width + 2 * result.bleed) * Double(copies),
+                      height: (result.height + 2 * result.bleed) * Double(copies))
+    let side = min(100, page.width, page.height)
+    let area = detail ? CGRect(x: page.midX - side / 2, y: page.midY - side / 2, width: side, height: side) : page
+    let scale = 1400 / max(area.width, area.height)
+
+    let size = CGSize(width: (area.width * scale).rounded(), height: (area.height * scale).rounded())
+    let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
+                            bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
+                            bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+    context.setFillColor(gray: 1, alpha: 1)
+    context.fill(CGRect(origin: .zero, size: size))
+    // Le SVG a son origine en haut à gauche, Core Graphics en bas.
+    context.translateBy(x: 0, y: size.height)
+    context.scaleBy(x: scale, y: -scale)
+    context.translateBy(x: -area.minX, y: -area.minY)
+    context.setFillColor(gray: 0, alpha: 1)
+    let path = result.cgPath
+    for row in 0..<copies {
+        for column in 0..<copies {
+            context.saveGState()
+            context.translateBy(x: result.width * Double(column), y: result.height * Double(row))
+            context.addPath(path)
+            context.fillPath(using: .evenOdd)
+            context.restoreGState()
+        }
+    }
+    return NSImage(cgImage: context.makeImage()!, size: size)
+}

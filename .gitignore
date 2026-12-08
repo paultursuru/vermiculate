@@ -1,0 +1,11 @@
+.DS_Store
+.build/
+.swiftpm/
+*.app/
+xcuserdata/
+
+# Généré par XcodeGen (make build)
+mac/Vermiculate.xcodeproj/
+
+# Exemples générés
+core/out/

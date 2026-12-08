@@ -1,0 +1,93 @@
+import Foundation
+
+struct Point: Equatable {
+    var x: Double
+    var y: Double
+}
+
+/// Marching squares : contours fermés de la zone positive, en coordonnées de grille.
+/// La grille doit être bordée de valeurs négatives.
+func contourLoops(_ grid: Grid) -> [[Point]] {
+    let w = grid.width, h = grid.height
+    // Une arête est identifiée par son nœud de départ et son orientation.
+    var next = [Int: Int]()
+    for j in 0..<(h - 1) {
+        for i in 0..<(w - 1) {
+            let n = j * w + i
+            let corners = [grid.values[n], grid.values[n + 1], grid.values[n + w + 1], grid.values[n + w]]
+            let inside = corners.map { $0 > 0 }
+            if inside.allSatisfy({ $0 == inside[0] }) { continue }
+            let edges = [n * 2, (n + 1) * 2 + 1, (n + w) * 2, n * 2 + 1]
+            let centerInside = corners.reduce(0, +) > 0
+            for k in 0..<4 where inside[k] && !inside[(k + 1) % 4] {
+                // De la sortie k vers une entrée ; les cas en selle suivent la valeur au centre.
+                let order = centerInside ? [1, 2, 3] : [3, 2, 1]
+                for offset in order {
+                    let m = (k + offset) % 4
+                    if !inside[m] && inside[(m + 1) % 4] {
+                        next[edges[k]] = edges[m]
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    func crossing(_ edge: Int) -> Point {
+        let n = edge / 2, vertical = edge % 2 == 1
+        let a = Double(grid.values[n]), b = Double(grid.values[n + (vertical ? w : 1)])
+        let t = a / (a - b)
+        return Point(x: Double(n % w) + (vertical ? 0 : t), y: Double(n / w) + (vertical ? t : 0))
+    }
+
+    var loops = [[Point]]()
+    // Ordre trié pour que le même tirage donne le même fichier.
+    for start in next.keys.sorted() where next[start] != nil {
+        var loop = [Point]()
+        var edge = start
+        while let following = next.removeValue(forKey: edge) {
+            loop.append(crossing(edge))
+            edge = following
+        }
+        loops.append(loop)
+    }
+    return loops
+}
+
+func signedArea(_ loop: [Point]) -> Double {
+    var total = 0.0
+    for i in loop.indices {
+        let a = loop[i], b = loop[(i + 1) % loop.count]
+        total += a.x * b.y - b.x * a.y
+    }
+    return total / 2
+}
+
+/// Ramer–Douglas–Peucker sur une boucle fermée.
+func simplified(_ loop: [Point], tolerance: Double) -> [Point] {
+    guard loop.count > 4 else { return loop }
+    let first = loop[0]
+    let far = loop.indices.max {
+        hypot(loop[$0].x - first.x, loop[$0].y - first.y) < hypot(loop[$1].x - first.x, loop[$1].y - first.y)
+    }!
+    let points = loop + [first]
+    var keep = [Bool](repeating: false, count: points.count)
+    keep[0] = true; keep[far] = true; keep[points.count - 1] = true
+    var stack = [(0, far), (far, points.count - 1)]
+    while let (a, b) = stack.popLast() {
+        guard b > a + 1 else { continue }
+        let p = points[a], dx = points[b].x - p.x, dy = points[b].y - p.y
+        let length = dx * dx + dy * dy
+        var worst = 0.0, index = a
+        for i in (a + 1)..<b {
+            let t = length > 0 ? min(max(((points[i].x - p.x) * dx + (points[i].y - p.y) * dy) / length, 0), 1) : 0
+            let d = hypot(points[i].x - p.x - t * dx, points[i].y - p.y - t * dy)
+            if d > worst { worst = d; index = i }
+        }
+        if worst > tolerance {
+            keep[index] = true
+            stack.append((a, index)); stack.append((index, b))
+        }
+    }
+    return points.indices.dropLast().filter { keep[$0] }.map { points[$0] }
+}

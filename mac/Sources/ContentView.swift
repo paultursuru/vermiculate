@@ -1,0 +1,179 @@
+import SwiftUI
+
+struct ContentView: View {
+    @StateObject private var model: Model
+    @State private var showDetail = false
+    @AppStorage("showAdvanced") private var showAdvanced = false
+    @FocusState private var typing: Bool
+
+    @MainActor init(model: Model? = nil) {
+        _model = StateObject(wrappedValue: model ?? Model())
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            preview
+                .padding()
+            Divider()
+            controls
+                .padding()
+                .frame(width: 320)
+        }
+        .frame(minWidth: 760, minHeight: 520)
+        .task { model.refresh() }
+        .onChange(of: typing) { _, isTyping in
+            if !isTyping { model.refresh() }
+        }
+    }
+
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ScrollView {
+                settings.padding(.trailing, 2)
+            }
+            actions
+        }
+        .disabled(model.isWorking)
+    }
+
+    private var settings: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            HStack {
+                Picker("Format", selection: $model.paperSize) {
+                    ForEach(PaperSize.allCases) { Text($0.rawValue).tag($0) }
+                }
+                Button {
+                    model.swapOrientation()
+                } label: {
+                    Image(systemName: "rotate.right")
+                }
+                .help("Portrait / paysage")
+            }
+
+            Grid(alignment: .leading, verticalSpacing: 8) {
+                dimension("Largeur", text: $model.width)
+                dimension("Hauteur", text: $model.height)
+            }
+
+            slider("Densité", value: $model.spacing, range: 3...15, step: 0.5,
+                   label: "\(model.spacing.formatted(.number.precision(.fractionLength(0...1)))) mm entre les vers")
+            slider("Épaisseur", value: $model.black, range: 0.35...0.65, step: 0.01,
+                   label: "\(Int((model.black * 100).rounded())) % de noir")
+
+            toggle("Aperçu détail 10 cm", isOn: $showDetail)
+            toggle("Motif répétable (tuile)", isOn: $model.tileable)
+                .onChange(of: model.tileable) { model.refresh() }
+            if model.tileable {
+                toggle("Voir la répétition 2 × 2", isOn: $model.showRepeat)
+            }
+
+            DisclosureGroup("Réglages avancés", isExpanded: $showAdvanced) {
+                advanced.padding(.top, 8)
+            }
+
+            if let message = model.message {
+                Text(message).font(.callout).foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+        }
+    }
+
+    private var advanced: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("Fichier", selection: $model.format) {
+                ForEach(FileFormat.allCases) { Text($0.rawValue.uppercased()).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            if model.format == .png {
+                Picker("Résolution", selection: $model.dpi) {
+                    Text("150 dpi").tag(150)
+                    Text("300 dpi").tag(300)
+                }
+                .pickerStyle(.segmented)
+            }
+            Grid(alignment: .leading) {
+                dimension("Fond perdu", text: $model.bleed)
+            }
+            .disabled(model.tileable)
+            toggle("Inverser noir et blanc", isOn: $model.inverted)
+                .onChange(of: model.inverted) { model.refresh() }
+            toggle("Fond blanc dans le fichier", isOn: $model.whiteBackground)
+        }
+    }
+
+    private func toggle(_ title: String, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            Text(title).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .toggleStyle(.switch)
+    }
+
+    private var actions: some View {
+            HStack {
+                Button {
+                    model.random()
+                } label: {
+                    Label("Random", systemImage: "dice").frame(maxWidth: .infinity)
+                }
+                .keyboardShortcut("r")
+                .help("Nouveau motif (⌘R)")
+
+                Button {
+                    model.save()
+                } label: {
+                    Label("Save", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
+                }
+                .keyboardShortcut("s")
+                .buttonStyle(.borderedProminent)
+                .help("Enregistrer le fichier (⌘S)")
+            }
+            .controlSize(.large)
+    }
+
+    private var preview: some View {
+        ZStack {
+            if let preview = model.preview {
+                Image(nsImage: showDetail ? preview.detail : preview.page)
+                    .resizable()
+                    .scaledToFit()
+                    .border(.gray.opacity(0.4))
+            }
+            if model.isWorking {
+                ProgressView("Calcul…")
+                    .padding()
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func dimension(_ title: String, text: Binding<String>) -> some View {
+        GridRow {
+            Text(title)
+            TextField(title, text: text)
+                .labelsHidden()
+                .multilineTextAlignment(.trailing)
+                .focused($typing)
+                .onSubmit { model.refresh() }
+            Text("mm").foregroundStyle(.secondary)
+        }
+    }
+
+    private func slider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>,
+                        step: Double, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(label).foregroundStyle(.secondary)
+            }
+            Slider(value: value, in: range) { editing in
+                if !editing {
+                    value.wrappedValue = (value.wrappedValue / step).rounded() * step
+                    model.refresh()
+                }
+            }
+        }
+    }
+}

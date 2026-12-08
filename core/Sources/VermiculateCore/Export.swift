@@ -1,0 +1,78 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+extension VermiculateResult {
+    /// Les formes en mm, origine en haut à gauche de la page finale.
+    public var cgPath: CGPath {
+        let path = CGMutablePath()
+        for shape in shapes {
+            path.move(to: shape.start)
+            for segment in shape.segments {
+                switch segment {
+                case .line(let end): path.addLine(to: end)
+                case .curve(let c1, let c2, let end): path.addCurve(to: end, control1: c1, control2: c2)
+                }
+            }
+            path.closeSubpath()
+        }
+        return path
+    }
+
+    /// Remplit un contexte de `size` unités avec la page, débord compris.
+    private func draw(in context: CGContext, size: CGSize, whiteBackground: Bool) {
+        if whiteBackground {
+            context.setFillColor(gray: 1, alpha: 1)
+            context.fill(CGRect(origin: .zero, size: size))
+        }
+        // Core Graphics a son origine en bas à gauche.
+        context.translateBy(x: 0, y: size.height)
+        context.scaleBy(x: size.width / (width + 2 * bleed), y: -size.height / (height + 2 * bleed))
+        context.translateBy(x: bleed, y: bleed)
+        context.addPath(cgPath)
+        context.setFillColor(gray: 0, alpha: 1)
+        context.fillPath(using: .evenOdd)
+    }
+
+    /// PDF vectoriel, avec les cadres de coupe et de fond perdu.
+    public func pdfData(whiteBackground: Bool) -> Data? {
+        let points = 72 / 25.4
+        var media = CGRect(x: 0, y: 0, width: (width + 2 * bleed) * points, height: (height + 2 * bleed) * points)
+        var trim = media.insetBy(dx: bleed * points, dy: bleed * points)
+        let data = NSMutableData()
+        guard let consumer = CGDataConsumer(data: data),
+              let context = CGContext(consumer: consumer, mediaBox: &media, nil) else { return nil }
+        let boxes = [
+            kCGPDFContextMediaBox: Data(bytes: &media, count: MemoryLayout<CGRect>.size),
+            kCGPDFContextBleedBox: Data(bytes: &media, count: MemoryLayout<CGRect>.size),
+            kCGPDFContextTrimBox: Data(bytes: &trim, count: MemoryLayout<CGRect>.size),
+        ]
+        context.beginPDFPage(boxes as CFDictionary)
+        draw(in: context, size: media.size, whiteBackground: whiteBackground)
+        context.endPDFPage()
+        context.closePDF()
+        return data as Data
+    }
+
+    public func pixelSize(dpi: Double) -> (width: Int, height: Int) {
+        (Int(((width + 2 * bleed) / 25.4 * dpi).rounded()), Int(((height + 2 * bleed) / 25.4 * dpi).rounded()))
+    }
+
+    /// PNG à la résolution demandée, inscrite dans le fichier.
+    public func pngData(dpi: Double, whiteBackground: Bool) -> Data? {
+        let size = pixelSize(dpi: dpi)
+        let space = whiteBackground ? CGColorSpaceCreateDeviceGray() : CGColorSpace(name: CGColorSpace.sRGB)!
+        let alpha = whiteBackground ? CGImageAlphaInfo.none : .premultipliedLast
+        guard let context = CGContext(data: nil, width: size.width, height: size.height, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: space, bitmapInfo: alpha.rawValue) else { return nil }
+        draw(in: context, size: CGSize(width: size.width, height: size.height), whiteBackground: whiteBackground)
+        let data = NSMutableData()
+        guard let image = context.makeImage(),
+              let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)
+        else { return nil }
+        let properties = [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi]
+        CGImageDestinationAddImage(destination, image, properties as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
+    }
+}
