@@ -61,11 +61,8 @@ final class Model: ObservableObject {
         didSet { defaults.set(writeRecipeFile, forKey: "writeRecipeFile") }
     }
     @Published var showRepeat = false { didSet { refresh() } }
-    @Published private(set) var history: SeedHistory = {
-        guard let data = defaults.data(forKey: "seedHistory") else { return SeedHistory() }
-        return (try? JSONDecoder().decode(SeedHistory.self, from: data)) ?? SeedHistory()
-    }() {
-        didSet { defaults.set(try? JSONEncoder().encode(history), forKey: "seedHistory") }
+    @Published private(set) var history = HistoryFile.load() {
+        didSet { HistoryFile.save(history) }
     }
     @Published private(set) var personalPresets: [Preset] = {
         guard let data = defaults.data(forKey: "personalPresets") else { return [] }
@@ -79,7 +76,7 @@ final class Model: ObservableObject {
     @Published var message: String?
 
     @Published private(set) var seed = UInt64.random(in: .min ... .max)
-    /// Texte du champ de graine, validé à la sortie du champ.
+    /// Texte du champ du code du motif, validé à la sortie du champ.
     @Published var seedText = ""
     init() {
         seedText = String(seed)
@@ -126,7 +123,7 @@ final class Model: ObservableObject {
         }?.name
     }
 
-    /// Applique un style ; la graine reste celle du motif en cours.
+    /// Applique un style ; le code du motif reste celui du motif en cours.
     func applyPreset(named name: String) {
         guard let preset = (Preset.builtIn + personalPresets).first(where: { $0.name == name }) else { return }
         spacing = preset.spacing
@@ -213,7 +210,7 @@ final class Model: ObservableObject {
         setSeed(.random(in: .min ... .max))
     }
 
-    /// Change de graine, après avoir noté le motif qu'on quitte avec ses réglages d'alors.
+    /// Change de code, après avoir noté le motif qu'on quitte avec ses réglages d'alors.
     private func setSeed(_ value: UInt64, remembering: Bool = true) {
         if remembering { remember() }
         seed = value
@@ -221,7 +218,7 @@ final class Model: ObservableObject {
         Task { await update() }
     }
 
-    /// Applique la graine tapée ; un texte invalide rétablit la graine courante.
+    /// Applique le code tapé ; un texte invalide rétablit le code courant.
     func applySeedText() {
         let text = seedText.trimmingCharacters(in: .whitespaces)
         guard text != String(seed) else { return }
@@ -229,7 +226,7 @@ final class Model: ObservableObject {
             setSeed(value)
         } else {
             seedText = String(seed)
-            message = "Graine : un entier de 0 à \(UInt64.max)."
+            message = "Code du motif : un entier de 0 à \(UInt64.max)."
         }
     }
 
@@ -262,21 +259,32 @@ final class Model: ObservableObject {
         history.clearRecent()
     }
 
-    /// Les réglages qui, avec la graine, redessinent le même motif.
+    /// Les réglages qui, avec le code du motif, redessinent le même motif.
     var recipe: VermiculateRecipe? {
         settings.map { VermiculateRecipe(settings: $0, inverted: inverted) }
     }
 
-    func copySeed() {
+    func copyCode() {
         copy(String(seed))
     }
 
-    func copyRecipe() {
+    /// Écrit les réglages et le code du motif dans un fichier .json choisi.
+    func saveSettingsFile() {
         guard let recipe else {
             message = "Dimensions : 10 à 5000 mm. Fond perdu : 0 à 50 mm."
             return
         }
-        copy(recipe.json())
+        Task {
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [.json]
+            panel.nameFieldStringValue = recipe.fileStem() + ".json"
+            guard await panel.begin() == .OK, let url = panel.url else { return }
+            do {
+                try Data(recipe.json().utf8).write(to: url, options: .atomic)
+            } catch {
+                message = "Impossible d'écrire le fichier : \(error.localizedDescription)"
+            }
+        }
     }
 
     private func copy(_ text: String) {
@@ -284,7 +292,7 @@ final class Model: ObservableObject {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    /// Lit une recette (ou une simple graine) dans le presse-papiers.
+    /// Lit des réglages enregistrés (ou un simple code) dans le presse-papiers.
     func pasteRecipe() {
         let text = (NSPasteboard.general.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if let value = UInt64(text) {
@@ -292,37 +300,37 @@ final class Model: ObservableObject {
         } else if let recipe = try? VermiculateRecipe(json: text) {
             apply(recipe)
         } else {
-            message = "Le presse-papiers ne contient ni recette ni graine."
+            message = "Le presse-papiers ne contient ni réglages enregistrés ni code de motif."
         }
     }
 
-    /// Rouvre un motif depuis un fichier de recette (.json) ou un SVG exporté par Vermiculate.
+    /// Rouvre un motif depuis un fichier de réglages (.json) ou un SVG exporté par Vermiculate.
     func openRecipeFile() {
         Task {
             let panel = NSOpenPanel()
             panel.allowedContentTypes = [.json, .svg]
             panel.allowsMultipleSelection = false
-            panel.message = "Choisis une recette (.json) ou un SVG exporté par Vermiculate"
+            panel.message = "Choisis un fichier de réglages (.json) ou un SVG exporté par Vermiculate"
             guard await panel.begin() == .OK, let url = panel.url,
                   let text = try? String(contentsOf: url, encoding: .utf8) else { return }
             var json = text
             if url.pathExtension.lowercased() == "svg" {
                 guard let start = text.range(of: "<!-- vermiculate-recipe "),
                       let end = text.range(of: " -->", range: start.upperBound..<text.endIndex) else {
-                    message = "Ce SVG ne contient pas de recette Vermiculate."
+                    message = "Ce SVG ne contient pas de réglages Vermiculate."
                     return
                 }
                 json = String(text[start.upperBound..<end.lowerBound])
             }
             guard let recipe = try? VermiculateRecipe(json: json) else {
-                message = "« \(url.lastPathComponent) » n'est pas une recette Vermiculate."
+                message = "« \(url.lastPathComponent) » n'est pas un fichier de réglages Vermiculate."
                 return
             }
             apply(recipe)
         }
     }
 
-    /// Reprend tous les réglages d'une recette, graine comprise.
+    /// Reprend tous les réglages enregistrés, code du motif compris.
     func apply(_ recipe: VermiculateRecipe) {
         remember()
         func text(_ value: Double) -> String { value.formatted(.number.grouping(.never).precision(.fractionLength(0...2))) }

@@ -6,7 +6,7 @@ struct ExportOptions: Sendable {
     var format: FileFormat
     var whiteBackground: Bool
     var dpi: Double
-    /// Écrit aussi la recette dans un fichier .json à côté.
+    /// Écrit aussi les réglages et le code du motif dans un fichier .json à côté.
     var sidecar: Bool
 }
 
@@ -28,7 +28,7 @@ enum Exporter {
         }
     }
 
-    /// Écrit le fichier, et la recette à côté si c'est demandé.
+    /// Écrit le fichier, et les réglages à côté si c'est demandé.
     static func write(_ result: VermiculateResult, recipe: VermiculateRecipe?, to url: URL,
                       options: ExportOptions) throws {
         guard let data = data(result, recipe: recipe, options: options) else { throw CocoaError(.fileWriteUnknown) }

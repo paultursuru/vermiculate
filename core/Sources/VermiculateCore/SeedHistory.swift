@@ -15,9 +15,9 @@ public struct SeedEntry: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
-/// Les motifs récents (une trentaine) et les favoris, qui ne s'effacent jamais tout seuls.
+/// Les motifs récents (les 100 derniers) et les favoris, qui ne s'effacent jamais tout seuls.
 public struct SeedHistory: Codable, Equatable, Sendable {
-    public static let recentLimit = 30
+    public static let recentLimit = 100
 
     public private(set) var entries: [SeedEntry] = []
 

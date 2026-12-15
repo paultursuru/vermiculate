@@ -1,6 +1,6 @@
 import Foundation
 
-/// Un style : les réglages qui définissent l'allure d'un motif, sans la graine.
+/// Un style : les réglages qui définissent l'allure d'un motif, sans le code du motif.
 struct Preset: Codable, Identifiable, Equatable, Sendable {
     var name: String
     var spacing: Double

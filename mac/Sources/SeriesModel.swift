@@ -5,7 +5,7 @@ import VermiculateCore
 extension SeriesMode {
     var title: String {
         switch self {
-        case .seeds: return "Plusieurs graines"
+        case .seeds: return "Autres codes de motif"
         case .black: return "Épaisseur, du clair au foncé"
         case .spacing: return "Densité, du serré au large"
         case .tiles: return "Tuiles répétables"
@@ -16,7 +16,7 @@ extension SeriesMode {
         switch self {
         case .seeds: return "Mêmes réglages, un dessin différent par motif. Le premier est le motif actuel."
         case .black: return "Même dessin, de 35 % à 65 % de noir. Un seul calcul."
-        case .spacing: return "Même graine, de la moitié au double de la densité actuelle (3 à 15 mm)."
+        case .spacing: return "Même code de motif, de la moitié au double de la densité actuelle (3 à 15 mm)."
         case .tiles: return "Motifs répétables de mêmes dimensions, sans fond perdu."
         }
     }
@@ -114,7 +114,7 @@ final class SeriesModel: ObservableObject {
         generation?.cancel()
     }
 
-    /// Un fichier par motif dans un dossier choisi, avec la recette complète dans le nom et dans le fichier.
+    /// Un fichier par motif dans un dossier choisi, avec les réglages et le code complet dans le nom et dans le fichier.
     func exportFiles() {
         let chosen = chosen
         guard !chosen.isEmpty else { return }
@@ -173,7 +173,7 @@ final class SeriesModel: ObservableObject {
                 result: result,
                 caption: "\(item.number) · \(size) · \(spacing) mm · \(Int((recipe.black * 100).rounded())) %"
                     + (recipe.tileable ? " · tuile" : "") + (recipe.inverted ? " · inversé" : ""),
-                detail: "graine \(recipe.seed)"))
+                detail: "code \(recipe.seed)"))
             progress += 1
         }
         return entries

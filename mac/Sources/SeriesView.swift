@@ -93,7 +93,7 @@ struct SeriesView: View {
         switch series.mode {
         case .black: return "\(number) · \(Int((recipe.black * 100).rounded())) % de noir"
         case .spacing: return "\(number) · \(recipe.spacing.formatted(.number.precision(.fractionLength(0...1)))) mm"
-        case .seeds, .tiles: return "\(number) · graine \(tail)"
+        case .seeds, .tiles: return "\(number) · code \(tail)"
         }
     }
 
@@ -123,7 +123,7 @@ struct SeriesView: View {
             }
             .buttonStyle(.borderedProminent)
             .disabled(series.items.isEmpty || series.isBusy)
-            .help("Un fichier par motif, avec la recette dans le nom et dans le fichier")
+            .help("Un fichier par motif, avec les réglages et le code du motif dans le nom et dans le fichier")
         }
     }
 }

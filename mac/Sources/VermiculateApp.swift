@@ -4,7 +4,7 @@ import SwiftUI
 struct VermiculateApp: App {
     var body: some Scene {
         Window("Vermiculate", id: "main") { ContentView() }
-            .defaultSize(width: 1000, height: 720)
+            .defaultSize(width: 1400, height: 900)
             .commands {
                 CommandGroup(replacing: .appInfo) {
                     Button("À propos de Vermiculate") { showAbout() }
