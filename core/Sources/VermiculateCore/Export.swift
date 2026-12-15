@@ -36,13 +36,15 @@ extension VermiculateResult {
     }
 
     /// PDF vectoriel, avec les cadres de coupe et de fond perdu.
-    public func pdfData(whiteBackground: Bool) -> Data? {
+    public func pdfData(whiteBackground: Bool, recipe: VermiculateRecipe? = nil) -> Data? {
         let points = 72 / 25.4
         var media = CGRect(x: 0, y: 0, width: (width + 2 * bleed) * points, height: (height + 2 * bleed) * points)
         var trim = media.insetBy(dx: bleed * points, dy: bleed * points)
         let data = NSMutableData()
+        var info: [CFString: Any] = [kCGPDFContextCreator: "Vermiculate"]
+        if let recipe { info[kCGPDFContextSubject] = recipe.json(pretty: false) }
         guard let consumer = CGDataConsumer(data: data),
-              let context = CGContext(consumer: consumer, mediaBox: &media, nil) else { return nil }
+              let context = CGContext(consumer: consumer, mediaBox: &media, info as CFDictionary) else { return nil }
         let boxes = [
             kCGPDFContextMediaBox: Data(bytes: &media, count: MemoryLayout<CGRect>.size),
             kCGPDFContextBleedBox: Data(bytes: &media, count: MemoryLayout<CGRect>.size),
@@ -60,7 +62,7 @@ extension VermiculateResult {
     }
 
     /// PNG à la résolution demandée, inscrite dans le fichier.
-    public func pngData(dpi: Double, whiteBackground: Bool) -> Data? {
+    public func pngData(dpi: Double, whiteBackground: Bool, recipe: VermiculateRecipe? = nil) -> Data? {
         let size = pixelSize(dpi: dpi)
         let space = whiteBackground ? CGColorSpaceCreateDeviceGray() : CGColorSpace(name: CGColorSpace.sRGB)!
         let alpha = whiteBackground ? CGImageAlphaInfo.none : .premultipliedLast
@@ -71,7 +73,10 @@ extension VermiculateResult {
         guard let image = context.makeImage(),
               let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)
         else { return nil }
-        let properties = [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi]
+        var properties: [CFString: Any] = [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi]
+        if let recipe {
+            properties[kCGImagePropertyPNGDictionary] = [kCGImagePropertyPNGDescription: recipe.json(pretty: false)]
+        }
         CGImageDestinationAddImage(destination, image, properties as CFDictionary)
         return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
