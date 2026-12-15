@@ -102,8 +102,6 @@ struct ContentView: View {
                 toggle("Voir la répétition 2 × 2", isOn: $model.showRepeat)
             }
 
-            seed
-
             DisclosureGroup("Réglages avancés", isExpanded: $showAdvanced) {
                 advanced.padding(.top, 8)
             }
@@ -143,6 +141,7 @@ struct ContentView: View {
                     Button("Copier la recette") { model.copyRecipe() }
                     Divider()
                     Button("Coller une recette ou une graine") { model.pasteRecipe() }
+                    Button("Ouvrir une recette (.json, .svg)…") { model.openRecipeFile() }
                 } label: {
                     Image(systemName: "doc.on.doc")
                 }
@@ -221,6 +220,8 @@ struct ContentView: View {
 
     private var advanced: some View {
         VStack(alignment: .leading, spacing: 12) {
+            seed
+            Divider()
             Picker("Fichier", selection: $model.format) {
                 ForEach(FileFormat.allCases) { Text($0.rawValue.uppercased()).tag($0) }
             }

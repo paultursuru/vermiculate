@@ -296,6 +296,32 @@ final class Model: ObservableObject {
         }
     }
 
+    /// Rouvre un motif depuis un fichier de recette (.json) ou un SVG exporté par Vermiculate.
+    func openRecipeFile() {
+        Task {
+            let panel = NSOpenPanel()
+            panel.allowedContentTypes = [.json, .svg]
+            panel.allowsMultipleSelection = false
+            panel.message = "Choisis une recette (.json) ou un SVG exporté par Vermiculate"
+            guard await panel.begin() == .OK, let url = panel.url,
+                  let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+            var json = text
+            if url.pathExtension.lowercased() == "svg" {
+                guard let start = text.range(of: "<!-- vermiculate-recipe "),
+                      let end = text.range(of: " -->", range: start.upperBound..<text.endIndex) else {
+                    message = "Ce SVG ne contient pas de recette Vermiculate."
+                    return
+                }
+                json = String(text[start.upperBound..<end.lowerBound])
+            }
+            guard let recipe = try? VermiculateRecipe(json: json) else {
+                message = "« \(url.lastPathComponent) » n'est pas une recette Vermiculate."
+                return
+            }
+            apply(recipe)
+        }
+    }
+
     /// Reprend tous les réglages d'une recette, graine comprise.
     func apply(_ recipe: VermiculateRecipe) {
         remember()
