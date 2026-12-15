@@ -16,6 +16,7 @@ Vermiculate est une application macOS qui génère des motifs vermiculés inspir
 - inversion du noir et du blanc et, si nécessaire, ajout d’un fond blanc dans le fichier exporté ;
 - graine complète visible et modifiable, copie et collage de la « recette » d’un motif (réglages et graine), recette intégrée aux fichiers SVG, PDF et PNG, fichier `.json` en option ;
 - préréglages de style (Fine, Bold, Labyrinth, Quiet, Tile, A2 poster) qui changent les réglages sans toucher à la graine, et préréglages personnels à enregistrer, renommer et supprimer ;
+- historique des motifs récents et favoris (étoile), chacun rouvrable avec ses réglages ;
 - tirage aléatoire d’un nouveau motif avec `⌘R` et enregistrement avec `⌘S`.
 
 La densité correspond à la distance moyenne entre deux vers du motif. L’épaisseur modifie la quantité de noir, mais pas le dessin sous-jacent. Les réglages sont mémorisés entre les lancements ; le motif aléatoire courant, lui, ne l’est pas tant qu’il n’a pas été enregistré.
