@@ -158,7 +158,6 @@ final class Model: ObservableObject {
                             paper: paperSize == .custom ? nil : paperSize.rawValue, bleed: bleed)
         personalPresets.removeAll { $0.name.caseInsensitiveCompare(name) == .orderedSame }
         personalPresets.append(preset)
-        objectWillChange.send()
     }
 
     func renameCurrentPreset() {
@@ -330,10 +329,8 @@ final class Model: ObservableObject {
 
     /// Nom proposé, absent si les réglages sont refusés.
     var fileName: String? {
-        guard message == nil, let settings = pattern?.settings, let rendered else { return nil }
-        let base = String(format: "vermiculate_%gx%gmm_%gmm_%d_%04d", settings.width, settings.height,
-                          settings.spacing, Int((rendered.black * 100).rounded()), Int(settings.seed % 10000))
-        return base + (settings.tileable ? "_tuile" : "") + "." + format.rawValue
+        guard message == nil, let recipe else { return nil }
+        return recipe.fileStem() + "." + format.rawValue
     }
 
     var exportOptions: ExportOptions {
