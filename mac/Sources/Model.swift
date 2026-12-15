@@ -61,6 +61,12 @@ final class Model: ObservableObject {
         didSet { defaults.set(writeRecipeFile, forKey: "writeRecipeFile") }
     }
     @Published var showRepeat = false { didSet { refresh() } }
+    @Published private(set) var personalPresets: [Preset] = {
+        guard let data = defaults.data(forKey: "personalPresets") else { return [] }
+        return (try? JSONDecoder().decode([Preset].self, from: data)) ?? []
+    }() {
+        didSet { defaults.set(try? JSONEncoder().encode(personalPresets), forKey: "personalPresets") }
+    }
 
     @Published private(set) var preview: Preview?
     @Published private(set) var isWorking = false
@@ -105,7 +111,7 @@ final class Model: ObservableObject {
 
     /// Le préréglage dont tous les réglages sont ceux d'en ce moment, s'il y en a un.
     var presetName: String? {
-        Preset.builtIn.first { preset in
+        (Preset.builtIn + personalPresets).first { preset in
             abs(preset.spacing - spacing) < 0.01 && abs(preset.black - black) < 0.005
                 && preset.tileable == tileable && preset.inverted == inverted
                 && preset.whiteBackground == whiteBackground && preset.format == format.rawValue
@@ -117,7 +123,7 @@ final class Model: ObservableObject {
 
     /// Applique un style ; la graine reste celle du motif en cours.
     func applyPreset(named name: String) {
-        guard let preset = Preset.builtIn.first(where: { $0.name == name }) else { return }
+        guard let preset = (Preset.builtIn + personalPresets).first(where: { $0.name == name }) else { return }
         spacing = preset.spacing
         black = preset.black
         tileable = preset.tileable
@@ -128,6 +134,57 @@ final class Model: ObservableObject {
         if let paper = preset.paper.flatMap(PaperSize.init(rawValue:)) { paperSize = paper }
         if let bleed = preset.bleed { self.bleed = bleed }
         refresh()
+    }
+
+    /// Le préréglage personnel qui correspond aux réglages, s'il y en a un.
+    var currentPersonalPreset: String? {
+        presetName.flatMap { name in personalPresets.contains { $0.name == name } ? name : nil }
+    }
+
+    /// Garde les réglages actuels sous un nom ; un même nom remplace le préréglage personnel.
+    func saveCurrentAsPreset() {
+        guard let name = askName(title: "Enregistrer le style", message: "Nom du préréglage :", initial: "") else { return }
+        guard !Preset.builtIn.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
+            message = "« \(name) » est un préréglage fourni : choisis un autre nom."
+            return
+        }
+        let preset = Preset(name: name, spacing: spacing, black: black, tileable: tileable, inverted: inverted,
+                            whiteBackground: whiteBackground, format: format.rawValue, dpi: dpi,
+                            paper: paperSize == .custom ? nil : paperSize.rawValue, bleed: bleed)
+        personalPresets.removeAll { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        personalPresets.append(preset)
+        objectWillChange.send()
+    }
+
+    func renameCurrentPreset() {
+        guard let old = currentPersonalPreset,
+              let name = askName(title: "Renommer le préréglage", message: "Nouveau nom :", initial: old),
+              name != old, let index = personalPresets.firstIndex(where: { $0.name == old }) else { return }
+        guard !(Preset.builtIn + personalPresets).contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
+            message = "Le nom « \(name) » existe déjà."
+            return
+        }
+        personalPresets[index].name = name
+    }
+
+    func deleteCurrentPreset() {
+        guard let name = currentPersonalPreset else { return }
+        personalPresets.removeAll { $0.name == name }
+    }
+
+    private func askName(title: String, message: String, initial: String) -> String? {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: "Enregistrer")
+        alert.addButton(withTitle: "Annuler")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        field.stringValue = initial
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : name
     }
 
     func swapOrientation() {
