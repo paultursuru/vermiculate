@@ -61,6 +61,12 @@ final class Model: ObservableObject {
         didSet { defaults.set(writeRecipeFile, forKey: "writeRecipeFile") }
     }
     @Published var showRepeat = false { didSet { refresh() } }
+    @Published private(set) var personalFormats: [CustomFormat] = {
+        guard let data = defaults.data(forKey: "personalFormats") else { return [] }
+        return (try? JSONDecoder().decode([CustomFormat].self, from: data)) ?? []
+    }() {
+        didSet { defaults.set(try? JSONEncoder().encode(personalFormats), forKey: "personalFormats") }
+    }
     @Published private(set) var history = HistoryFile.load() {
         didSet { HistoryFile.save(history) }
     }
@@ -109,6 +115,71 @@ final class Model: ObservableObject {
             height = "\(landscape ? w : h)"
             refresh()
         }
+    }
+
+    /// Nom du format affiché : un format A, un format enregistré, ou « Personnalisé ».
+    var formatName: String {
+        get {
+            if paperSize != .custom { return paperSize.rawValue }
+            guard let w = number(width), let h = number(height) else { return PaperSize.custom.rawValue }
+            return personalFormats.first {
+                ($0.width == w && $0.height == h) || ($0.width == h && $0.height == w)
+            }?.name ?? PaperSize.custom.rawValue
+        }
+        set {
+            if let paper = PaperSize(rawValue: newValue) {
+                paperSize = paper
+            } else if let format = personalFormats.first(where: { $0.name == newValue }) {
+                // L'orientation en cours est conservée, comme pour les formats A.
+                let landscape = (number(width) ?? 0) > (number(height) ?? 0)
+                let (short, long) = (min(format.width, format.height), max(format.width, format.height))
+                width = Self.text(landscape ? long : short)
+                height = Self.text(landscape ? short : long)
+                refresh()
+            }
+        }
+    }
+
+    /// Enregistre les dimensions actuelles sous un nom ; un même nom remplace le format.
+    func saveCurrentFormat() {
+        guard let w = number(width), let h = number(height), (10...5000).contains(w), (10...5000).contains(h) else {
+            message = "Dimensions : 10 à 5000 mm."
+            return
+        }
+        guard let name = askName(title: "Enregistrer le format", message: "Nom du format (\(Self.text(w)) × \(Self.text(h)) mm) :",
+                                 initial: "") else { return }
+        let reserved = PaperSize.allCases.map(\.rawValue)
+        guard !reserved.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) else {
+            message = "« \(name) » est déjà un nom de format : choisis-en un autre."
+            return
+        }
+        personalFormats.removeAll { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        personalFormats.append(CustomFormat(name: name, width: w, height: h))
+    }
+
+    var currentPersonalFormat: String? {
+        personalFormats.contains { $0.name == formatName } ? formatName : nil
+    }
+
+    func renameCurrentFormat() {
+        guard let old = currentPersonalFormat,
+              let name = askName(title: "Renommer le format", message: "Nouveau nom :", initial: old),
+              name != old, let index = personalFormats.firstIndex(where: { $0.name == old }) else { return }
+        guard !(PaperSize.allCases.map(\.rawValue) + personalFormats.map(\.name))
+            .contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) else {
+            message = "Le nom « \(name) » existe déjà."
+            return
+        }
+        personalFormats[index].name = name
+    }
+
+    func deleteCurrentFormat() {
+        guard let name = currentPersonalFormat else { return }
+        personalFormats.removeAll { $0.name == name }
+    }
+
+    private static func text(_ value: Double) -> String {
+        value.formatted(.number.grouping(.never).precision(.fractionLength(0...2)))
     }
 
     /// Le préréglage dont tous les réglages sont ceux d'en ce moment, s'il y en a un.

@@ -74,9 +74,27 @@ struct ContentView: View {
             }
 
             HStack {
-                Picker("Format", selection: $model.paperSize) {
-                    ForEach(PaperSize.allCases) { Text($0.rawValue).tag($0) }
+                Picker("Format", selection: $model.formatName) {
+                    ForEach(PaperSize.allCases.filter { $0 != .custom }) { Text($0.rawValue).tag($0.rawValue) }
+                    if !model.personalFormats.isEmpty {
+                        Divider()
+                        ForEach(model.personalFormats) { Text($0.name).tag($0.name) }
+                    }
+                    Divider()
+                    Text(PaperSize.custom.rawValue).tag(PaperSize.custom.rawValue)
                 }
+                Menu {
+                    Button("Enregistrer ce format…") { model.saveCurrentFormat() }
+                    Button("Renommer…") { model.renameCurrentFormat() }
+                        .disabled(model.currentPersonalFormat == nil)
+                    Button("Supprimer") { model.deleteCurrentFormat() }
+                        .disabled(model.currentPersonalFormat == nil)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Formats personnels")
                 Button {
                     model.swapOrientation()
                 } label: {

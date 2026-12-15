@@ -6,7 +6,7 @@ Vermiculate est une application macOS qui génère des motifs vermiculés inspir
 
 ## Fonctionnalités
 
-- formats A4, A3, A2 et A1, ou dimensions personnalisées en millimètres ;
+- formats A4, A3, A2 et A1, ou dimensions personnalisées en millimètres, qu’on peut enregistrer sous un nom (à renommer ou supprimer) ;
 - orientation portrait ou paysage ;
 - réglage de la densité du motif et de la proportion de noir ;
 - aperçu pleine page et aperçu détaillé sur 10 cm ;
