@@ -37,22 +37,33 @@ extension VermiculateResult {
 
     /// PDF vectoriel, avec les cadres de coupe et de fond perdu.
     public func pdfData(whiteBackground: Bool, recipe: VermiculateRecipe? = nil) -> Data? {
-        let points = 72 / 25.4
-        var media = CGRect(x: 0, y: 0, width: (width + 2 * bleed) * points, height: (height + 2 * bleed) * points)
-        var trim = media.insetBy(dx: bleed * points, dy: bleed * points)
+        Self.pdfData(pages: [(self, recipe)], whiteBackground: whiteBackground)
+    }
+
+    /// Un PDF de plusieurs pages, une par motif et à sa taille réelle. Les recettes vont dans le sujet du document.
+    public static func pdfData(pages: [(result: VermiculateResult, recipe: VermiculateRecipe?)],
+                               whiteBackground: Bool) -> Data? {
+        guard !pages.isEmpty else { return nil }
         let data = NSMutableData()
         var info: [CFString: Any] = [kCGPDFContextCreator: "Vermiculate"]
-        if let recipe { info[kCGPDFContextSubject] = recipe.json(pretty: false) }
+        let recipes = pages.compactMap(\.recipe).map { $0.json(pretty: false) }
+        if !recipes.isEmpty { info[kCGPDFContextSubject] = recipes.count == 1 ? recipes[0] : "[" + recipes.joined(separator: ",") + "]" }
         guard let consumer = CGDataConsumer(data: data),
-              let context = CGContext(consumer: consumer, mediaBox: &media, info as CFDictionary) else { return nil }
-        let boxes = [
-            kCGPDFContextMediaBox: Data(bytes: &media, count: MemoryLayout<CGRect>.size),
-            kCGPDFContextBleedBox: Data(bytes: &media, count: MemoryLayout<CGRect>.size),
-            kCGPDFContextTrimBox: Data(bytes: &trim, count: MemoryLayout<CGRect>.size),
-        ]
-        context.beginPDFPage(boxes as CFDictionary)
-        draw(in: context, size: media.size, whiteBackground: whiteBackground)
-        context.endPDFPage()
+              let context = CGContext(consumer: consumer, mediaBox: nil, info as CFDictionary) else { return nil }
+        let points = 72 / 25.4
+        for (result, _) in pages {
+            var media = CGRect(x: 0, y: 0, width: (result.width + 2 * result.bleed) * points,
+                               height: (result.height + 2 * result.bleed) * points)
+            var trim = media.insetBy(dx: result.bleed * points, dy: result.bleed * points)
+            let boxes = [
+                kCGPDFContextMediaBox: Data(bytes: &media, count: MemoryLayout<CGRect>.size),
+                kCGPDFContextBleedBox: Data(bytes: &media, count: MemoryLayout<CGRect>.size),
+                kCGPDFContextTrimBox: Data(bytes: &trim, count: MemoryLayout<CGRect>.size),
+            ]
+            context.beginPDFPage(boxes as CFDictionary)
+            result.draw(in: context, size: media.size, whiteBackground: whiteBackground)
+            context.endPDFPage()
+        }
         context.closePDF()
         return data as Data
     }

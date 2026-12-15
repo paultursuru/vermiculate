@@ -30,6 +30,7 @@ struct SeriesView: View {
                 }
                 .frame(maxWidth: 360)
                 Stepper("\(series.count) motifs", value: $series.count, in: 2...24)
+                Stepper("\(series.columns) colonnes", value: $series.columns, in: 1...6)
                 Spacer()
                 if series.isGenerating {
                     Button("Annuler") { series.cancel() }
@@ -40,7 +41,17 @@ struct SeriesView: View {
                         .disabled(series.isBusy)
                 }
             }
-            Text(series.mode.explanation).font(.callout).foregroundStyle(.secondary)
+            HStack {
+                Text(series.mode.explanation).font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                if !series.items.isEmpty {
+                    Text(series.selection.isEmpty ? "Tout est exporté" : "\(series.selection.count) sélectionné(s)")
+                        .font(.callout).foregroundStyle(.secondary)
+                    Button("Tout sélectionner") { series.selection = Set(series.items.map(\.id)) }
+                    Button("Aucun") { series.selection = [] }
+                        .disabled(series.selection.isEmpty)
+                }
+            }
         }
         .disabled(series.isExporting)
     }
@@ -51,15 +62,25 @@ struct SeriesView: View {
                 Text("Choisis ce qui varie, puis « Générer ».")
                     .foregroundStyle(.secondary).padding(40)
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 14)], spacing: 14) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: series.columns), spacing: 14) {
                 ForEach(series.items) { item in
+                    let selected = series.selection.contains(item.id)
                     VStack(spacing: 4) {
                         Image(nsImage: item.thumbnail)
                             .resizable().scaledToFit()
-                            .border(.gray.opacity(0.4))
+                            .border(selected ? Color.accentColor : .gray.opacity(0.4), width: selected ? 3 : 1)
+                            .overlay(alignment: .topTrailing) {
+                                if selected {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(.white, Color.accentColor)
+                                        .font(.title2).padding(6)
+                                }
+                            }
                         Text(caption(item.recipe, number: item.number))
                             .font(.caption).foregroundStyle(.secondary)
                     }
+                    .contentShape(Rectangle())
+                    .onTapGesture { series.toggle(item) }
                 }
             }
             .padding()
@@ -88,10 +109,21 @@ struct SeriesView: View {
             }
             Spacer()
             Button("Fermer") { dismiss() }
-            Button("Exporter dans un dossier…") { series.exportAll() }
-                .buttonStyle(.borderedProminent)
-                .disabled(series.items.isEmpty || series.isBusy)
-                .help("Un fichier par motif, avec la recette dans le nom et dans le fichier")
+            Menu("Planche contact") {
+                Button("Planche en PDF…") { series.saveSheet(png: false) }
+                Button("Planche en PNG…") { series.saveSheet(png: true) }
+                Divider()
+                Button("Un PDF, un motif par page…") { series.saveMultipagePDF() }
+            }
+            .fixedSize()
+            .disabled(series.items.isEmpty || series.isBusy)
+            .help("Tous les motifs choisis sur une page, avec leurs réglages dessous")
+            Button(series.selection.isEmpty ? "Exporter dans un dossier…" : "Exporter la sélection…") {
+                series.exportFiles()
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(series.items.isEmpty || series.isBusy)
+            .help("Un fichier par motif, avec la recette dans le nom et dans le fichier")
         }
     }
 }

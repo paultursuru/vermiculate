@@ -1,5 +1,4 @@
 import Foundation
-import VermiculateCore
 
 /// Un motif revu ou gardé : sa recette complète, pour le rouvrir tel qu'il était.
 public struct SeedEntry: Codable, Identifiable, Equatable, Sendable {
