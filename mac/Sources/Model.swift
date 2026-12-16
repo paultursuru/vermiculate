@@ -103,6 +103,33 @@ final class Model: ObservableObject {
         }
     }
 
+    /// Le préréglage dont tous les réglages sont ceux d'en ce moment, s'il y en a un.
+    var presetName: String? {
+        Preset.builtIn.first { preset in
+            abs(preset.spacing - spacing) < 0.01 && abs(preset.black - black) < 0.005
+                && preset.tileable == tileable && preset.inverted == inverted
+                && preset.whiteBackground == whiteBackground && preset.format == format.rawValue
+                && preset.dpi == dpi
+                && (preset.paper == nil || preset.paper == paperSize.rawValue)
+                && (preset.bleed == nil || tileable || preset.bleed == bleed)
+        }?.name
+    }
+
+    /// Applique un style ; la graine reste celle du motif en cours.
+    func applyPreset(named name: String) {
+        guard let preset = Preset.builtIn.first(where: { $0.name == name }) else { return }
+        spacing = preset.spacing
+        black = preset.black
+        tileable = preset.tileable
+        inverted = preset.inverted
+        whiteBackground = preset.whiteBackground
+        format = FileFormat(rawValue: preset.format) ?? .svg
+        dpi = preset.dpi
+        if let paper = preset.paper.flatMap(PaperSize.init(rawValue:)) { paperSize = paper }
+        if let bleed = preset.bleed { self.bleed = bleed }
+        refresh()
+    }
+
     func swapOrientation() {
         (width, height) = (height, width)
         refresh()

@@ -41,6 +41,14 @@ struct ContentView: View {
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 20) {
+            Picker("Style", selection: Binding(get: { model.presetName ?? "" },
+                                               set: { model.applyPreset(named: $0) })) {
+                Text("Personnalisé").tag("")
+                Divider()
+                ForEach(Preset.builtIn) { Text($0.name).tag($0.name) }
+            }
+            .help("Un point de départ : la graine du motif ne change pas")
+
             HStack {
                 Picker("Format", selection: $model.paperSize) {
                     ForEach(PaperSize.allCases) { Text($0.rawValue).tag($0) }
