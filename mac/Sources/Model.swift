@@ -61,6 +61,12 @@ final class Model: ObservableObject {
         didSet { defaults.set(writeRecipeFile, forKey: "writeRecipeFile") }
     }
     @Published var showRepeat = false { didSet { refresh() } }
+    @Published private(set) var history: SeedHistory = {
+        guard let data = defaults.data(forKey: "seedHistory") else { return SeedHistory() }
+        return (try? JSONDecoder().decode(SeedHistory.self, from: data)) ?? SeedHistory()
+    }() {
+        didSet { defaults.set(try? JSONEncoder().encode(history), forKey: "seedHistory") }
+    }
     @Published private(set) var personalPresets: [Preset] = {
         guard let data = defaults.data(forKey: "personalPresets") else { return [] }
         return (try? JSONDecoder().decode([Preset].self, from: data)) ?? []
@@ -209,7 +215,9 @@ final class Model: ObservableObject {
         setSeed(.random(in: .min ... .max))
     }
 
-    private func setSeed(_ value: UInt64) {
+    /// Change de graine, après avoir noté le motif qu'on quitte avec ses réglages d'alors.
+    private func setSeed(_ value: UInt64, remembering: Bool = true) {
+        if remembering { remember() }
         seed = value
         seedText = String(value)
         Task { await update() }
@@ -225,6 +233,35 @@ final class Model: ObservableObject {
             seedText = String(seed)
             message = "Graine : un entier de 0 à \(UInt64.max)."
         }
+    }
+
+    /// Garde le motif courant dans l'historique, avec les réglages d'en ce moment.
+    func remember() {
+        guard let recipe else { return }
+        history.remember(recipe)
+    }
+
+    var isFavourite: Bool { history.isFavourite(seed) }
+
+    func toggleFavourite() {
+        guard let recipe else { return }
+        history.toggleFavourite(recipe)
+    }
+
+    func restore(_ entry: SeedEntry) {
+        apply(entry.recipe)
+    }
+
+    func toggleFavourite(_ entry: SeedEntry) {
+        history.toggleFavourite(entry.recipe)
+    }
+
+    func forget(_ entry: SeedEntry) {
+        history.forget(entry.id)
+    }
+
+    func clearRecent() {
+        history.clearRecent()
     }
 
     /// Les réglages qui, avec la graine, redessinent le même motif.
@@ -263,6 +300,7 @@ final class Model: ObservableObject {
 
     /// Reprend tous les réglages d'une recette, graine comprise.
     func apply(_ recipe: VermiculateRecipe) {
+        remember()
         func text(_ value: Double) -> String { value.formatted(.number.grouping(.never).precision(.fractionLength(0...2))) }
         width = text(recipe.width)
         height = text(recipe.height)
@@ -271,7 +309,7 @@ final class Model: ObservableObject {
         tileable = recipe.tileable
         inverted = recipe.inverted
         bleed = text(recipe.bleed)
-        setSeed(recipe.seed)
+        setSeed(recipe.seed, remembering: false)
     }
 
     func refresh() {
@@ -328,6 +366,7 @@ final class Model: ObservableObject {
                                                        options: .atomic)
                 }
             }.value
+            remember()
         } catch {
             message = "Impossible d'écrire le fichier : \(error.localizedDescription)"
         }

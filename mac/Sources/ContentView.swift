@@ -1,9 +1,11 @@
 import SwiftUI
+import VermiculateCore
 
 struct ContentView: View {
     @StateObject private var model: Model
     @State private var showDetail = false
     @AppStorage("showAdvanced") private var showAdvanced = false
+    @State private var showHistory = false
     @FocusState private var typing: Bool
 
     @MainActor init(model: Model? = nil) {
@@ -116,6 +118,22 @@ struct ContentView: View {
             HStack {
                 Text("Graine")
                 Spacer()
+                Button {
+                    model.toggleFavourite()
+                } label: {
+                    Image(systemName: model.isFavourite ? "star.fill" : "star")
+                        .foregroundStyle(model.isFavourite ? .yellow : .secondary)
+                }
+                .buttonStyle(.borderless)
+                .help(model.isFavourite ? "Retirer des favoris" : "Garder ce motif en favori")
+                Button {
+                    showHistory.toggle()
+                } label: {
+                    Image(systemName: "clock.arrow.circlepath")
+                }
+                .buttonStyle(.borderless)
+                .help("Motifs récents et favoris")
+                .popover(isPresented: $showHistory, arrowEdge: .bottom) { historyList }
                 Menu {
                     Button("Copier la graine") { model.copySeed() }
                     Button("Copier la recette") { model.copyRecipe() }
@@ -136,6 +154,65 @@ struct ContentView: View {
             Text("Avec les réglages, la graine redessine le même motif.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    private var historyList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if model.history.entries.isEmpty {
+                Text("Les motifs que tu quittes apparaissent ici ; l'étoile les garde.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .frame(width: 260, alignment: .leading)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(model.history.sorted) { entry in
+                            historyRow(entry)
+                        }
+                    }
+                }
+                .frame(width: 300, height: min(CGFloat(model.history.entries.count) * 44 + 4, 320))
+                Button("Vider les récents") { model.clearRecent() }
+                    .disabled(!model.history.entries.contains { !$0.favourite })
+            }
+        }
+        .padding(12)
+    }
+
+    private func historyRow(_ entry: SeedEntry) -> some View {
+        let recipe = entry.recipe
+        let size = "\(recipe.width.formatted()) × \(recipe.height.formatted()) mm"
+        return HStack(spacing: 8) {
+            Button {
+                model.toggleFavourite(entry)
+            } label: {
+                Image(systemName: entry.favourite ? "star.fill" : "star")
+                    .foregroundStyle(entry.favourite ? .yellow : .secondary)
+            }
+            .buttonStyle(.borderless)
+            Button {
+                model.restore(entry)
+                showHistory = false
+            } label: {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(String(recipe.seed)).font(.system(.caption, design: .monospaced))
+                    Text("\(size) · \(recipe.spacing.formatted()) mm · \(Int((recipe.black * 100).rounded())) %"
+                         + (recipe.tileable ? " · tuile" : ""))
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Rouvrir ce motif avec ses réglages")
+            Button {
+                model.forget(entry)
+            } label: {
+                Image(systemName: "xmark").foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .help("Oublier ce motif")
+        }
+        .padding(.vertical, 3)
     }
 
     private var advanced: some View {
