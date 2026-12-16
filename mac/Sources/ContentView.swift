@@ -41,13 +41,31 @@ struct ContentView: View {
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Picker("Style", selection: Binding(get: { model.presetName ?? "" },
-                                               set: { model.applyPreset(named: $0) })) {
-                Text("Personnalisé").tag("")
-                Divider()
-                ForEach(Preset.builtIn) { Text($0.name).tag($0.name) }
+            HStack {
+                Picker("Style", selection: Binding(get: { model.presetName ?? "" },
+                                                   set: { model.applyPreset(named: $0) })) {
+                    Text("Personnalisé").tag("")
+                    Divider()
+                    ForEach(Preset.builtIn) { Text($0.name).tag($0.name) }
+                    if !model.personalPresets.isEmpty {
+                        Divider()
+                        ForEach(model.personalPresets) { Text($0.name).tag($0.name) }
+                    }
+                }
+                .help("Un point de départ : la graine du motif ne change pas")
+                Menu {
+                    Button("Enregistrer le réglage actuel…") { model.saveCurrentAsPreset() }
+                    Button("Renommer…") { model.renameCurrentPreset() }
+                        .disabled(model.currentPersonalPreset == nil)
+                    Button("Supprimer") { model.deleteCurrentPreset() }
+                        .disabled(model.currentPersonalPreset == nil)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Préréglages personnels")
             }
-            .help("Un point de départ : la graine du motif ne change pas")
 
             HStack {
                 Picker("Format", selection: $model.paperSize) {
