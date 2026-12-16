@@ -22,7 +22,10 @@ struct ContentView: View {
         .frame(minWidth: 760, minHeight: 520)
         .task { model.refresh() }
         .onChange(of: typing) { _, isTyping in
-            if !isTyping { model.refresh() }
+            if !isTyping {
+                model.applySeedText()
+                model.refresh()
+            }
         }
     }
 
@@ -67,6 +70,8 @@ struct ContentView: View {
                 toggle("Voir la répétition 2 × 2", isOn: $model.showRepeat)
             }
 
+            seed
+
             DisclosureGroup("Réglages avancés", isExpanded: $showAdvanced) {
                 advanced.padding(.top, 8)
             }
@@ -76,6 +81,34 @@ struct ContentView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+        }
+    }
+
+    /// La graine complète : avec les réglages, elle suffit à redessiner le même motif.
+    private var seed: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Graine")
+                Spacer()
+                Menu {
+                    Button("Copier la graine") { model.copySeed() }
+                    Button("Copier la recette") { model.copyRecipe() }
+                    Divider()
+                    Button("Coller une recette ou une graine") { model.pasteRecipe() }
+                } label: {
+                    Image(systemName: "doc.on.doc")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Copier ou coller la recette du motif")
+            }
+            TextField("Graine", text: $model.seedText)
+                .labelsHidden()
+                .font(.system(.callout, design: .monospaced))
+                .focused($typing)
+                .onSubmit { model.applySeedText() }
+            Text("Avec les réglages, la graine redessine le même motif.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -99,6 +132,7 @@ struct ContentView: View {
             toggle("Inverser noir et blanc", isOn: $model.inverted)
                 .onChange(of: model.inverted) { model.refresh() }
             toggle("Fond blanc dans le fichier", isOn: $model.whiteBackground)
+            toggle("Enregistrer aussi la recette (.json)", isOn: $model.writeRecipeFile)
         }
     }
 

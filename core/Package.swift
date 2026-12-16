@@ -8,5 +8,6 @@ let package = Package(
     targets: [
         .target(name: "VermiculateCore"),
         .executableTarget(name: "vermiculate", dependencies: ["VermiculateCore"]),
+        .testTarget(name: "VermiculateCoreTests", dependencies: ["VermiculateCore"]),
     ]
 )

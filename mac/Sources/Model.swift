@@ -57,13 +57,22 @@ final class Model: ObservableObject {
         didSet { defaults.set(format.rawValue, forKey: "format") }
     }
     @Published var dpi = stored("dpi", 300) { didSet { defaults.set(dpi, forKey: "dpi") } }
+    @Published var writeRecipeFile = stored("writeRecipeFile", false) {
+        didSet { defaults.set(writeRecipeFile, forKey: "writeRecipeFile") }
+    }
     @Published var showRepeat = false { didSet { refresh() } }
 
     @Published private(set) var preview: Preview?
     @Published private(set) var isWorking = false
     @Published var message: String?
 
-    private var seed = UInt64.random(in: .min ... .max)
+    @Published private(set) var seed = UInt64.random(in: .min ... .max)
+    /// Texte du champ de graine, validé à la sortie du champ.
+    @Published var seedText = ""
+    init() {
+        seedText = String(seed)
+    }
+
     private var pattern: VermiculatePattern?
     private var result: VermiculateResult?
     private var rendered: Rendered?
@@ -113,8 +122,72 @@ final class Model: ObservableObject {
     }
 
     func random() {
-        seed = .random(in: .min ... .max)
+        setSeed(.random(in: .min ... .max))
+    }
+
+    private func setSeed(_ value: UInt64) {
+        seed = value
+        seedText = String(value)
         Task { await update() }
+    }
+
+    /// Applique la graine tapée ; un texte invalide rétablit la graine courante.
+    func applySeedText() {
+        let text = seedText.trimmingCharacters(in: .whitespaces)
+        guard text != String(seed) else { return }
+        if let value = UInt64(text) {
+            setSeed(value)
+        } else {
+            seedText = String(seed)
+            message = "Graine : un entier de 0 à \(UInt64.max)."
+        }
+    }
+
+    /// Les réglages qui, avec la graine, redessinent le même motif.
+    var recipe: VermiculateRecipe? {
+        settings.map { VermiculateRecipe(settings: $0, inverted: inverted) }
+    }
+
+    func copySeed() {
+        copy(String(seed))
+    }
+
+    func copyRecipe() {
+        guard let recipe else {
+            message = "Dimensions : 10 à 5000 mm. Fond perdu : 0 à 50 mm."
+            return
+        }
+        copy(recipe.json())
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// Lit une recette (ou une simple graine) dans le presse-papiers.
+    func pasteRecipe() {
+        let text = (NSPasteboard.general.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if let value = UInt64(text) {
+            setSeed(value)
+        } else if let recipe = try? VermiculateRecipe(json: text) {
+            apply(recipe)
+        } else {
+            message = "Le presse-papiers ne contient ni recette ni graine."
+        }
+    }
+
+    /// Reprend tous les réglages d'une recette, graine comprise.
+    func apply(_ recipe: VermiculateRecipe) {
+        func text(_ value: Double) -> String { value.formatted(.number.grouping(.never).precision(.fractionLength(0...2))) }
+        width = text(recipe.width)
+        height = text(recipe.height)
+        spacing = min(max(recipe.spacing, 3), 15)
+        black = min(max(recipe.black, 0.35), 0.65)
+        tileable = recipe.tileable
+        inverted = recipe.inverted
+        bleed = text(recipe.bleed)
+        setSeed(recipe.seed)
     }
 
     func refresh() {
@@ -146,6 +219,7 @@ final class Model: ObservableObject {
         await update()
         guard message == nil, let result else { return }
         let format = format, white = whiteBackground, dpi = Double(dpi)
+        let recipe = recipe, sidecar = writeRecipeFile
         if format == .png {
             let size = result.pixelSize(dpi: dpi)
             guard size.width * size.height <= Self.maximumPixels else {
@@ -159,12 +233,16 @@ final class Model: ObservableObject {
             try await Task.detached {
                 let data: Data?
                 switch format {
-                case .svg: data = Data(result.svg(whiteBackground: white).utf8)
-                case .pdf: data = result.pdfData(whiteBackground: white)
-                case .png: data = result.pngData(dpi: dpi, whiteBackground: white)
+                case .svg: data = Data(result.svg(whiteBackground: white, recipe: recipe).utf8)
+                case .pdf: data = result.pdfData(whiteBackground: white, recipe: recipe)
+                case .png: data = result.pngData(dpi: dpi, whiteBackground: white, recipe: recipe)
                 }
                 guard let data else { throw CocoaError(.fileWriteUnknown) }
                 try data.write(to: url, options: .atomic)
+                if sidecar, let recipe {
+                    try Data(recipe.json().utf8).write(to: url.deletingPathExtension().appendingPathExtension("json"),
+                                                       options: .atomic)
+                }
             }.value
         } catch {
             message = "Impossible d'écrire le fichier : \(error.localizedDescription)"

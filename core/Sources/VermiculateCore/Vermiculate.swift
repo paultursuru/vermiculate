@@ -68,7 +68,8 @@ public struct VermiculateResult: Sendable {
 
     public var svg: String { svg(whiteBackground: false) }
 
-    public func svg(whiteBackground: Bool) -> String {
+    /// `recipe` est glissée dans un commentaire, pour retrouver la graine depuis le fichier.
+    public func svg(whiteBackground: Bool, recipe: VermiculateRecipe? = nil) -> String {
         func pair(_ p: CGPoint) -> String { "\(Vermiculate.number(p.x)) \(Vermiculate.number(p.y))" }
         var path = ""
         for shape in shapes {
@@ -85,9 +86,10 @@ public struct VermiculateResult: Sendable {
         let background = whiteBackground
             ? "<rect x=\"\(Vermiculate.number(-bleed))\" y=\"\(Vermiculate.number(-bleed))\" width=\"\(Vermiculate.number(width + 2 * bleed))\" height=\"\(Vermiculate.number(height + 2 * bleed))\" fill=\"#fff\"/>\n"
             : ""
+        let comment = recipe.map { "<!-- vermiculate-recipe \($0.json(pretty: false)) -->\n" } ?? ""
         return """
         <?xml version="1.0" encoding="UTF-8"?>
-        <svg xmlns="http://www.w3.org/2000/svg" width="\(w)mm" height="\(h)mm" viewBox="0 0 \(w) \(h)">
+        \(comment)<svg xmlns="http://www.w3.org/2000/svg" width="\(w)mm" height="\(h)mm" viewBox="0 0 \(w) \(h)">
         \(background)<path fill="#000" fill-rule="evenodd" d="\(path)"/>
         </svg>
 
