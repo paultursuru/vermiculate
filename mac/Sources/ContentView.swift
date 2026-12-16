@@ -6,6 +6,7 @@ struct ContentView: View {
     @State private var showDetail = false
     @AppStorage("showAdvanced") private var showAdvanced = false
     @State private var showHistory = false
+    @State private var seriesBase: VermiculateRecipe?
     @FocusState private var typing: Bool
 
     @MainActor init(model: Model? = nil) {
@@ -23,6 +24,9 @@ struct ContentView: View {
         }
         .frame(minWidth: 760, minHeight: 520)
         .task { model.refresh() }
+        .sheet(item: Binding(get: { seriesBase.map(SeriesRequest.init) }, set: { seriesBase = $0?.recipe })) { request in
+            SeriesView(base: request.recipe, options: model.exportOptions)
+        }
         .onChange(of: typing) { _, isTyping in
             if !isTyping {
                 model.applySeedText()
@@ -247,6 +251,14 @@ struct ContentView: View {
     }
 
     private var actions: some View {
+        VStack(spacing: 8) {
+            Button {
+                seriesBase = model.recipe
+            } label: {
+                Label("Série de variations…", systemImage: "square.grid.3x3").frame(maxWidth: .infinity)
+            }
+            .disabled(model.recipe == nil)
+            .help("Plusieurs motifs liés au motif actuel")
             HStack {
                 Button {
                     model.random()
@@ -265,7 +277,8 @@ struct ContentView: View {
                 .buttonStyle(.borderedProminent)
                 .help("Enregistrer le fichier (⌘S)")
             }
-            .controlSize(.large)
+        }
+        .controlSize(.large)
     }
 
     private var preview: some View {
@@ -313,4 +326,9 @@ struct ContentView: View {
             }
         }
     }
+}
+
+private struct SeriesRequest: Identifiable {
+    let recipe: VermiculateRecipe
+    var id: UInt64 { recipe.seed }
 }

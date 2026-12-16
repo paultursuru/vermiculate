@@ -97,7 +97,6 @@ final class Model: ObservableObject {
     }
 
     private static let maximumCells = 8_000_000.0
-    private static let maximumPixels = 200_000_000
 
     var paperSize: PaperSize {
         get {
@@ -337,34 +336,24 @@ final class Model: ObservableObject {
         return base + (settings.tileable ? "_tuile" : "") + "." + format.rawValue
     }
 
+    var exportOptions: ExportOptions {
+        ExportOptions(format: format, whiteBackground: whiteBackground, dpi: Double(dpi), sidecar: writeRecipeFile)
+    }
+
     func write(to url: URL) async {
         await update()
         guard message == nil, let result else { return }
-        let format = format, white = whiteBackground, dpi = Double(dpi)
-        let recipe = recipe, sidecar = writeRecipeFile
-        if format == .png {
-            let size = result.pixelSize(dpi: dpi)
-            guard size.width * size.height <= Self.maximumPixels else {
-                message = "PNG trop grand : choisis 150 dpi, ou le SVG ou le PDF."
-                return
-            }
+        let options = exportOptions
+        let recipe = recipe
+        if let problem = Exporter.problem(with: result, options: options) {
+            message = problem
+            return
         }
         isWorking = true
         defer { isWorking = false }
         do {
             try await Task.detached {
-                let data: Data?
-                switch format {
-                case .svg: data = Data(result.svg(whiteBackground: white, recipe: recipe).utf8)
-                case .pdf: data = result.pdfData(whiteBackground: white, recipe: recipe)
-                case .png: data = result.pngData(dpi: dpi, whiteBackground: white, recipe: recipe)
-                }
-                guard let data else { throw CocoaError(.fileWriteUnknown) }
-                try data.write(to: url, options: .atomic)
-                if sidecar, let recipe {
-                    try Data(recipe.json().utf8).write(to: url.deletingPathExtension().appendingPathExtension("json"),
-                                                       options: .atomic)
-                }
+                try Exporter.write(result, recipe: recipe, to: url, options: options)
             }.value
             remember()
         } catch {
@@ -416,15 +405,15 @@ final class Model: ObservableObject {
 }
 
 /// Image d'aperçu : la page (débord compris), ou un carré de 100 mm au centre.
-/// `repeated` assemble 2 × 2 tuiles pour montrer le raccord.
-private func draw(_ result: VermiculateResult, detail: Bool, repeated: Bool) -> NSImage {
+/// `repeated` assemble 2 × 2 tuiles pour montrer le raccord ; `pixels` est le grand côté de l'image.
+func draw(_ result: VermiculateResult, detail: Bool, repeated: Bool, pixels: Double = 1400) -> NSImage {
     let copies = repeated ? 2 : 1
     let page = CGRect(x: -result.bleed, y: -result.bleed,
                       width: (result.width + 2 * result.bleed) * Double(copies),
                       height: (result.height + 2 * result.bleed) * Double(copies))
     let side = min(100, page.width, page.height)
     let area = detail ? CGRect(x: page.midX - side / 2, y: page.midY - side / 2, width: side, height: side) : page
-    let scale = 1400 / max(area.width, area.height)
+    let scale = pixels / max(area.width, area.height)
 
     let size = CGSize(width: (area.width * scale).rounded(), height: (area.height * scale).rounded())
     let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
