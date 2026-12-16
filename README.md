@@ -6,7 +6,7 @@ Vermiculate est une application macOS qui génère des motifs vermiculés inspir
 
 ## Fonctionnalités
 
-- formats A4, A3, A2 et A1, ou dimensions personnalisées en millimètres ;
+- formats A4, A3, A2 et A1, ou dimensions personnalisées en millimètres, qu’on peut enregistrer sous un nom (à renommer ou supprimer) ;
 - orientation portrait ou paysage ;
 - réglage de la densité du motif et de la proportion de noir ;
 - aperçu pleine page et aperçu détaillé sur 10 cm ;
@@ -14,10 +14,11 @@ Vermiculate est une application macOS qui génère des motifs vermiculés inspir
 - fond perdu de 0 à 50 mm pour les exports destinés à l’impression ;
 - export en SVG, PDF ou PNG à 150 ou 300 dpi ;
 - inversion du noir et du blanc et, si nécessaire, ajout d’un fond blanc dans le fichier exporté ;
-- graine complète visible et modifiable, copie et collage de la « recette » d’un motif (réglages et graine), recette intégrée aux fichiers SVG, PDF et PNG, fichier `.json` en option ;
-- préréglages de style (Fine, Bold, Labyrinth, Quiet, Tile, A2 poster) qui changent les réglages sans toucher à la graine, et préréglages personnels à enregistrer, renommer et supprimer ;
-- historique des motifs récents et favoris (étoile), chacun rouvrable avec ses réglages ;
-- séries de variations autour du motif actuel (autres graines, du clair au foncé, du serré au large, tuiles répétables), exportées d’un coup dans un dossier, un fichier par motif nommé avec ses dimensions, son espacement, son noir et sa graine complète ;
+- code du motif complet, visible, modifiable et copiable, dans les réglages avancés : avec les réglages, il redessine exactement le même motif ; enregistrement et chargement d’un fichier réglages et code motif (`.json`), également intégrés aux fichiers SVG, PDF et PNG ;
+- préréglages de style (Fine, Bold, Labyrinth, Quiet, Tile, A2 poster) qui changent les réglages sans toucher au code du motif, et préréglages personnels à enregistrer, renommer et supprimer ;
+- historique des 100 derniers codes de motif et favoris (étoile), chacun rouvrable avec ses réglages ;
+- séries de variations autour du motif actuel (autres codes de motif, du clair au foncé, du serré au large, tuiles répétables), exportées d’un coup dans un dossier, un fichier par motif nommé avec ses dimensions, son espacement, son noir et son code complet ;
+- planche contact d’une série (PDF paginé ou PNG, avec les réglages sous chaque motif), sélection des motifs à exporter, et PDF multipage avec un motif par page à sa taille réelle ;
 - tirage aléatoire d’un nouveau motif avec `⌘R` et enregistrement avec `⌘S`.
 
 La densité correspond à la distance moyenne entre deux vers du motif. L’épaisseur modifie la quantité de noir, mais pas le dessin sous-jacent. Les réglages sont mémorisés entre les lancements ; le motif aléatoire courant, lui, ne l’est pas tant qu’il n’a pas été enregistré.

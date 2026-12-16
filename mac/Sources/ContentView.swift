@@ -58,7 +58,7 @@ struct ContentView: View {
                         ForEach(model.personalPresets) { Text($0.name).tag($0.name) }
                     }
                 }
-                .help("Un point de départ : la graine du motif ne change pas")
+                .help("Un point de départ : le code du motif ne change pas")
                 Menu {
                     Button("Enregistrer le réglage actuel…") { model.saveCurrentAsPreset() }
                     Button("Renommer…") { model.renameCurrentPreset() }
@@ -74,9 +74,27 @@ struct ContentView: View {
             }
 
             HStack {
-                Picker("Format", selection: $model.paperSize) {
-                    ForEach(PaperSize.allCases) { Text($0.rawValue).tag($0) }
+                Picker("Format", selection: $model.formatName) {
+                    ForEach(PaperSize.allCases.filter { $0 != .custom }) { Text($0.rawValue).tag($0.rawValue) }
+                    if !model.personalFormats.isEmpty {
+                        Divider()
+                        ForEach(model.personalFormats) { Text($0.name).tag($0.name) }
+                    }
+                    Divider()
+                    Text(PaperSize.custom.rawValue).tag(PaperSize.custom.rawValue)
                 }
+                Menu {
+                    Button("Enregistrer ce format…") { model.saveCurrentFormat() }
+                    Button("Renommer…") { model.renameCurrentFormat() }
+                        .disabled(model.currentPersonalFormat == nil)
+                    Button("Supprimer") { model.deleteCurrentFormat() }
+                        .disabled(model.currentPersonalFormat == nil)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Formats personnels")
                 Button {
                     model.swapOrientation()
                 } label: {
@@ -102,8 +120,6 @@ struct ContentView: View {
                 toggle("Voir la répétition 2 × 2", isOn: $model.showRepeat)
             }
 
-            seed
-
             DisclosureGroup("Réglages avancés", isExpanded: $showAdvanced) {
                 advanced.padding(.top, 8)
             }
@@ -116,11 +132,11 @@ struct ContentView: View {
         }
     }
 
-    /// La graine complète : avec les réglages, elle suffit à redessiner le même motif.
+    /// Le code complet du motif : avec les réglages, il suffit à redessiner le même motif.
     private var seed: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("Graine")
+                Text("Code du motif")
                 Spacer()
                 Button {
                     model.toggleFavourite()
@@ -136,26 +152,27 @@ struct ContentView: View {
                     Image(systemName: "clock.arrow.circlepath")
                 }
                 .buttonStyle(.borderless)
-                .help("Motifs récents et favoris")
+                .help("100 derniers codes de motif et favoris")
                 .popover(isPresented: $showHistory, arrowEdge: .bottom) { historyList }
                 Menu {
-                    Button("Copier la graine") { model.copySeed() }
-                    Button("Copier la recette") { model.copyRecipe() }
+                    Button("Enregistrer les réglages et le code motif…") { model.saveSettingsFile() }
+                    Button("Charger un fichier réglages et code motif…") { model.openRecipeFile() }
                     Divider()
-                    Button("Coller une recette ou une graine") { model.pasteRecipe() }
+                    Button("Copier le code du motif") { model.copyCode() }
+                    Button("Coller un code ou des réglages") { model.pasteRecipe() }
                 } label: {
                     Image(systemName: "doc.on.doc")
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
-                .help("Copier ou coller la recette du motif")
+                .help("Enregistrer, charger, copier ou coller le code du motif")
             }
-            TextField("Graine", text: $model.seedText)
+            TextField("Code du motif", text: $model.seedText)
                 .labelsHidden()
                 .font(.system(.callout, design: .monospaced))
                 .focused($typing)
                 .onSubmit { model.applySeedText() }
-            Text("Avec les réglages, la graine redessine le même motif.")
+            Text("Tu peux le taper ou le coller. Avec les réglages, il redessine le même motif.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -163,7 +180,7 @@ struct ContentView: View {
     private var historyList: some View {
         VStack(alignment: .leading, spacing: 8) {
             if model.history.entries.isEmpty {
-                Text("Les motifs que tu quittes apparaissent ici ; l'étoile les garde.")
+                Text("Les 100 derniers codes de motif apparaissent ici ; l'étoile en garde un pour toujours.")
                     .font(.callout).foregroundStyle(.secondary)
                     .frame(width: 260, alignment: .leading)
             } else {
@@ -207,7 +224,7 @@ struct ContentView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Rouvrir ce motif avec ses réglages")
+            .help("Revenir à ce motif, avec ses réglages")
             Button {
                 model.forget(entry)
             } label: {
@@ -221,6 +238,8 @@ struct ContentView: View {
 
     private var advanced: some View {
         VStack(alignment: .leading, spacing: 12) {
+            seed
+            Divider()
             Picker("Fichier", selection: $model.format) {
                 ForEach(FileFormat.allCases) { Text($0.rawValue.uppercased()).tag($0) }
             }
@@ -239,7 +258,7 @@ struct ContentView: View {
             toggle("Inverser noir et blanc", isOn: $model.inverted)
                 .onChange(of: model.inverted) { model.refresh() }
             toggle("Fond blanc dans le fichier", isOn: $model.whiteBackground)
-            toggle("Enregistrer aussi la recette (.json)", isOn: $model.writeRecipeFile)
+            toggle("Écrire aussi un fichier réglages (.json) à côté", isOn: $model.writeRecipeFile)
         }
     }
 

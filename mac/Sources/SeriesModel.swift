@@ -1,10 +1,11 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import VermiculateCore
 
 extension SeriesMode {
     var title: String {
         switch self {
-        case .seeds: return "Plusieurs graines"
+        case .seeds: return "Autres codes de motif"
         case .black: return "Épaisseur, du clair au foncé"
         case .spacing: return "Densité, du serré au large"
         case .tiles: return "Tuiles répétables"
@@ -15,7 +16,7 @@ extension SeriesMode {
         switch self {
         case .seeds: return "Mêmes réglages, un dessin différent par motif. Le premier est le motif actuel."
         case .black: return "Même dessin, de 35 % à 65 % de noir. Un seul calcul."
-        case .spacing: return "Même graine, de la moitié au double de la densité actuelle (3 à 15 mm)."
+        case .spacing: return "Même code de motif, de la moitié au double de la densité actuelle (3 à 15 mm)."
         case .tiles: return "Motifs répétables de mêmes dimensions, sans fond perdu."
         }
     }
@@ -40,6 +41,9 @@ final class SeriesModel: ObservableObject {
 
     @Published var mode = SeriesMode.seeds
     @Published var count = 12
+    /// Colonnes de la grille, et de la planche contact exportée.
+    @Published var columns = 4
+    @Published var selection = Set<Int>()
     @Published private(set) var items: [Item] = []
     @Published private(set) var isGenerating = false
     @Published private(set) var isExporting = false
@@ -74,6 +78,7 @@ final class SeriesModel: ObservableObject {
         }
         message = nil
         items = []
+        selection = []
         progress = 0
         total = recipes.count
         isGenerating = true
@@ -96,13 +101,22 @@ final class SeriesModel: ObservableObject {
         }
     }
 
+    /// Les motifs sélectionnés, ou toute la série tant que rien n'est sélectionné.
+    var chosen: [Item] {
+        selection.isEmpty ? items : items.filter { selection.contains($0.id) }
+    }
+
+    func toggle(_ item: Item) {
+        if selection.contains(item.id) { selection.remove(item.id) } else { selection.insert(item.id) }
+    }
+
     func cancel() {
         generation?.cancel()
     }
 
-    /// Un fichier par motif dans un dossier choisi, avec la recette complète dans le nom et dans le fichier.
-    func exportAll() {
-        let chosen = items
+    /// Un fichier par motif dans un dossier choisi, avec les réglages et le code complet dans le nom et dans le fichier.
+    func exportFiles() {
+        let chosen = chosen
         guard !chosen.isEmpty else { return }
         Task {
             let panel = NSOpenPanel()
@@ -113,6 +127,73 @@ final class SeriesModel: ObservableObject {
             panel.message = "Dossier pour les \(chosen.count) fichiers de la série"
             guard await panel.begin() == .OK, let folder = panel.url else { return }
             await export(chosen, to: folder)
+        }
+    }
+
+    /// Planche contact : tous les motifs choisis sur une page, avec leurs réglages dessous.
+    func saveSheet(png: Bool) {
+        let chosen = chosen, columns = columns
+        guard !chosen.isEmpty else { return }
+        save(named: "vermiculate_planche_\(chosen.count)_motifs", type: png ? .png : .pdf) { url in
+            let entries = try await self.entries(of: chosen)
+            guard let data = await Task.detached(priority: .userInitiated, operation: {
+                png ? ContactSheet.png(entries, columns: columns) : ContactSheet.pdf(entries, columns: columns)
+            }).value else { throw ExportError("la planche est trop grande : moins de motifs ou de colonnes.") }
+            try data.write(to: url, options: .atomic)
+        }
+    }
+
+    /// Un seul PDF avec un motif par page, à sa taille réelle, fond perdu compris.
+    func saveMultipagePDF() {
+        let chosen = chosen, white = options.whiteBackground
+        guard !chosen.isEmpty else { return }
+        save(named: "vermiculate_serie_\(chosen.count)_motifs", type: .pdf) { url in
+            let entries = try await self.entries(of: chosen)
+            let recipes = chosen.map(\.recipe)
+            guard let data = await Task.detached(priority: .userInitiated, operation: {
+                VermiculateResult.pdfData(pages: zip(entries, recipes).map { ($0.result, $1) }, whiteBackground: white)
+            }).value else { throw ExportError("impossible de créer le PDF.") }
+            try data.write(to: url, options: .atomic)
+        }
+    }
+
+    /// Les motifs à leur taille réelle, calculés l'un après l'autre, avec leur légende.
+    private func entries(of chosen: [Item]) async throws -> [SheetEntry] {
+        progress = 0
+        total = chosen.count
+        var entries = [SheetEntry]()
+        for item in chosen {
+            let recipe = item.recipe
+            let result = await Task.detached(priority: .userInitiated) {
+                Vermiculate.render(item.pattern, black: recipe.black, inverted: recipe.inverted)
+            }.value
+            let size = "\(recipe.width.formatted(.number.grouping(.never))) × \(recipe.height.formatted(.number.grouping(.never))) mm"
+            let spacing = recipe.spacing.formatted(.number.precision(.fractionLength(0...1)))
+            entries.append(SheetEntry(
+                result: result,
+                caption: "\(item.number) · \(size) · \(spacing) mm · \(Int((recipe.black * 100).rounded())) %"
+                    + (recipe.tileable ? " · tuile" : "") + (recipe.inverted ? " · inversé" : ""),
+                detail: "code \(recipe.seed)"))
+            progress += 1
+        }
+        return entries
+    }
+
+    private func save(named name: String, type: UTType, write: @escaping (URL) async throws -> Void) {
+        Task {
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [type]
+            panel.nameFieldStringValue = name + "." + (type.preferredFilenameExtension ?? "pdf")
+            guard await panel.begin() == .OK, let url = panel.url else { return }
+            isExporting = true
+            message = nil
+            defer { isExporting = false }
+            do {
+                try await write(url)
+                message = "« \(url.lastPathComponent) » enregistré."
+            } catch {
+                message = "Échec : \((error as? ExportError)?.text ?? error.localizedDescription)"
+            }
         }
     }
 
