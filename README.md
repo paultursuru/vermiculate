@@ -55,7 +55,7 @@ Cette commande régénère le projet Xcode, compile l’application en configura
 make install
 ```
 
-L’application est signée localement (signature ad hoc) : aucun compte développeur Apple n’est requis, mais le binaire est destiné à la machine qui l’a compilé.
+Par défaut, l’application est signée localement (signature ad hoc) : aucun compte développeur Apple n’est requis. Pour la partager, voir [Distribution](#distribution).
 
 ## Commandes disponibles
 
@@ -64,10 +64,41 @@ L’application est signée localement (signature ad hoc) : aucun compte dévelo
 | `make build` | Régénère le projet Xcode et compile l’application |
 | `make run` | Compile puis ouvre l’application |
 | `make install` | Compile puis copie `Vermiculate.app` dans `/Applications` |
+| `make dmg` | Compile puis crée `mac/Vermiculate-<version>.dmg` (signature ad hoc) |
+| `make release` | Compile avec la signature Developer ID, crée le `.dmg`, le fait notariser par Apple et l’agrafe |
 | `make icon` | Régénère l’icône depuis `mac/logo.png` |
 | `make clean` | Supprime les artefacts de compilation et les fichiers générés |
 
 `make install INSTALL_DIR=/chemin/vers/un/dossier` permet de choisir un autre dossier d’installation.
+
+## Distribution
+
+### Avec un compte Apple Developer
+
+La première fois :
+
+1. créer le certificat « Developer ID Application » dans Xcode (Réglages → Comptes → Gérer les certificats) ;
+2. noter le Team ID (developer.apple.com → Membership) ;
+3. enregistrer les identifiants de notarisation dans le trousseau (mot de passe d’app généré sur appleid.apple.com) :
+
+   ```sh
+   xcrun notarytool store-credentials vermiculate-notary \
+     --apple-id "ton@email" --team-id TEAMID
+   ```
+
+Puis, à chaque version (après avoir mis à jour `MARKETING_VERSION` dans `mac/project.yml`) :
+
+```sh
+make release \
+  DEVELOPER_ID="Developer ID Application: Prénom Nom (TEAMID)" \
+  TEAM_ID=TEAMID
+```
+
+Le `.dmg` obtenu est signé, notarisé et agrafé : il s’ouvre sans avertissement de Gatekeeper, même hors ligne. `NOTARY_PROFILE=nom` permet d’utiliser un autre profil que `vermiculate-notary`.
+
+### Sans compte Apple Developer
+
+`make dmg` produit un `.dmg` signé en ad hoc. Au premier lancement, macOS refuse d’ouvrir l’application : il faut aller dans Réglages Système → Confidentialité et sécurité, puis cliquer sur **Ouvrir quand même**.
 
 ## Utilisation
 
@@ -126,7 +157,7 @@ mac/
 ├── project.yml                définition XcodeGen
 └── make-icon.sh               génération de l’icône
 docs/capture.png               capture présentée dans ce README
-Makefile                       commandes de build et d’installation
+Makefile                       commandes de build, d’installation et de distribution
 ```
 
 Le moteur sépare la simulation du rendu : modifier l’épaisseur peut donc réutiliser le motif calculé, tandis qu’un changement de dimensions, de densité ou de seed déclenche une nouvelle simulation.
