@@ -57,7 +57,8 @@ release: check-release
 		CODE_SIGN_IDENTITY="$(DEVELOPER_ID)" \
 		DEVELOPMENT_TEAM="$(TEAM_ID)" \
 		OTHER_CODE_SIGN_FLAGS="--timestamp" \
-		ENABLE_HARDENED_RUNTIME=YES
+		ENABLE_HARDENED_RUNTIME=YES \
+		CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO
 	rm -rf mac/$(APP)
 	cp -R mac/.build/Build/Products/Release/$(APP) mac/
 	codesign --verify --deep --strict --verbose=2 mac/$(APP)
