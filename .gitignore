@@ -9,3 +9,7 @@ mac/Vermiculate.xcodeproj/
 
 # Exemples générés
 core/out/
+
+# Images disque générées (make dmg / make release)
+*.dmg
+mac/.dmg-staging/

@@ -24,6 +24,8 @@ targets:
         INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Paul Lahana · Licence MIT"
         # Signature locale : aucun compte développeur nécessaire.
         CODE_SIGN_IDENTITY: "-"
+        # Requis pour la notarisation (sans effet gênant en signature locale).
+        ENABLE_HARDENED_RUNTIME: YES
 schemes:
   Vermiculate:
     build:
