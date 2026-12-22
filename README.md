@@ -113,7 +113,7 @@ Le `.dmg` obtenu est signé, notarisé et agrafé : il s’ouvre sans avertissem
 1. Choisir un format ou saisir une largeur et une hauteur personnalisées.
 2. Régler la densité et la proportion de noir.
 3. Activer au besoin le motif répétable ou les réglages avancés.
-4. Cliquer sur **Save**, choisir le format et l’emplacement, puis enregistrer le fichier.
+4. Cliquer sur **Enregistrer**, choisir le format et l’emplacement, puis enregistrer le fichier.
 
 Les dimensions et le fond perdu sont exprimés en millimètres. Le fond perdu est ajouté autour des dimensions finales et est ignoré lorsqu’un motif répétable est activé. Le SVG reste transparent par défaut ; l’option **Fond blanc dans le fichier** ajoute un fond opaque.
 
