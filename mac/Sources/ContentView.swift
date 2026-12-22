@@ -282,7 +282,7 @@ struct ContentView: View {
                 Button {
                     model.random()
                 } label: {
-                    Label("Random", systemImage: "dice").frame(maxWidth: .infinity)
+                    Label("Aléatoire", systemImage: "dice").frame(maxWidth: .infinity)
                 }
                 .keyboardShortcut("r")
                 .help("Nouveau motif (⌘R)")
@@ -290,7 +290,7 @@ struct ContentView: View {
                 Button {
                     model.save()
                 } label: {
-                    Label("Save", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
+                    Label("Enregistrer", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
                 }
                 .keyboardShortcut("s")
                 .buttonStyle(.borderedProminent)
