@@ -4,6 +4,12 @@ Vermiculate est une application macOS qui génère des motifs vermiculés inspir
 
 ![Aperçu de Vermiculate](docs/capture.png)
 
+## Télécharger
+
+La dernière version, signée et notarisée, est disponible sur [vermiculate.paul-lahana.com](https://vermiculate.paul-lahana.com). Elle nécessite macOS 14 ou une version ultérieure.
+
+Pour compiler l’application soi-même, voir [Installation depuis les sources](#installation-depuis-les-sources).
+
 ## Fonctionnalités
 
 - formats A4, A3, A2 et A1, ou dimensions personnalisées en millimètres, qu’on peut enregistrer sous un nom (à renommer ou supprimer) ;
@@ -73,6 +79,8 @@ Par défaut, l’application est signée localement (signature ad hoc) : aucun c
 
 ## Distribution
 
+Les versions officielles sont signées par l’auteur et publiées sur [vermiculate.paul-lahana.com](https://vermiculate.paul-lahana.com). Les commandes ci-dessous permettent de produire sa propre version, signée avec son propre compte.
+
 ### Avec un compte Apple Developer
 
 La première fois :
@@ -83,7 +91,7 @@ La première fois :
 
    ```sh
    xcrun notarytool store-credentials vermiculate-notary \
-     --apple-id "ton@email" --team-id TEAMID
+     --apple-id "adresse@exemple.com" --team-id TEAMID
    ```
 
 Puis, à chaque version (après avoir mis à jour `MARKETING_VERSION` dans `mac/project.yml`) :
@@ -133,7 +141,7 @@ Options disponibles :
 | `--height mm` | Hauteur du document |
 | `--spacing mm` | Densité, c’est-à-dire l’espacement demandé |
 | `--black 0.35-0.65` | Proportion de noir |
-| `--seed n` | Graine aléatoire ; permet de reproduire exactement un motif |
+| `--seed n` | Code du motif (graine aléatoire) ; permet de reproduire exactement un motif |
 | `--out fichier.svg` | Fichier SVG de sortie ; par défaut `vermiculate-<seed>.svg` |
 
 Pour générer une série d’exemples A2 dans `core/out/` :
@@ -157,10 +165,11 @@ mac/
 ├── project.yml                définition XcodeGen
 └── make-icon.sh               génération de l’icône
 docs/capture.png               capture présentée dans ce README
+docs/ideas.md                  pistes d’évolution
 Makefile                       commandes de build, d’installation et de distribution
 ```
 
-Le moteur sépare la simulation du rendu : modifier l’épaisseur peut donc réutiliser le motif calculé, tandis qu’un changement de dimensions, de densité ou de seed déclenche une nouvelle simulation.
+Le moteur sépare la simulation du rendu : modifier l’épaisseur peut donc réutiliser le motif calculé, tandis qu’un changement de dimensions, de densité ou de code du motif déclenche une nouvelle simulation.
 
 ## Licence
 
