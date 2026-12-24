@@ -6,7 +6,7 @@ public struct VermiculateSettings: Sendable, Equatable {
     public var height: Double
     /// Densité : distance en mm d'un ver noir au suivant.
     public var spacing: Double
-    /// Épaisseur : part de noir, de 0,35 à 0,65.
+    /// Épaisseur : part de noir, dans `Vermiculate.blackRange`.
     public var black: Double
     public var seed: UInt64
     /// Débord en mm ajouté tout autour des dimensions finales.
@@ -157,11 +157,16 @@ public enum Vermiculate {
     /// (mesuré : plus aucune différence à partir de 6 espacements).
     static let stableMargin = 6 * Int(samplesPerSpacing)
 
+    /// Parts de noir possibles. Vers les extrêmes, les traits les plus fins se coupent.
+    public static let blackRange = 0.2...0.8
+
+    /// Seuils à 50, 45, 40… jusqu'à 20 % de noir, symétriques au-delà de 50 %.
+    private static let levels = [0, 0.2636, 0.4773, 0.6770, 0.8905, 1.0744, 1.2166]
+
     /// Seuil fixe pour une part de noir. Il est mesuré sur de très grands motifs, et non sur la page :
     /// l'épaisseur des traits ne dépend ainsi ni du format ni du fond perdu.
     static func anchoredLevel(black: Double) -> Float {
-        let levels = [0, 0.2636, 0.4773, 0.6770] // à 50, 45, 40 et 35 % de noir, symétrique au-delà
-        let distance = 0.5 - min(max(black, 0.35), 0.65)
+        let distance = 0.5 - min(max(black, blackRange.lowerBound), blackRange.upperBound)
         let position = abs(distance) / 0.05
         let i = min(Int(position), levels.count - 2)
         let level = levels[i] + (position - Double(i)) * (levels[i + 1] - levels[i])
@@ -175,8 +180,9 @@ public enum Vermiculate {
         return (settings.drawnWidth / step + extra) * (settings.drawnHeight / step + extra)
     }
 
-    public static func generate(_ settings: VermiculateSettings, inverted: Bool = false) -> VermiculateResult {
-        render(simulate(settings), black: settings.black, inverted: inverted)
+    public static func generate(_ settings: VermiculateSettings, gradient: ThicknessGradient? = nil,
+                                inverted: Bool = false) -> VermiculateResult {
+        render(simulate(settings), black: settings.black, gradient: gradient, inverted: inverted)
     }
 
     public static func simulate(_ settings: VermiculateSettings) -> VermiculatePattern {
@@ -233,7 +239,8 @@ public enum Vermiculate {
         return VermiculatePattern(settings: settings, page: page, columns: columns, rows: rows)
     }
 
-    public static func render(_ pattern: VermiculatePattern, black: Double,
+    /// `gradient` fait varier l'épaisseur depuis `black`. Une tuile l'ignore : ses bords ne se raccorderaient plus.
+    public static func render(_ pattern: VermiculatePattern, black: Double, gradient: ThicknessGradient? = nil,
                               inverted: Bool = false) -> VermiculateResult {
         let settings = pattern.settings
         let w = settings.drawnWidth, h = settings.drawnHeight
@@ -255,7 +262,7 @@ public enum Vermiculate {
                 for i in 0..<columns { page.values[(j + 1) * page.width + i + 1] *= -1 }
             }
         }
-        let level = settings.tileable ? inner.quantile(1 - Float(min(max(black, 0.35), 0.65)))
+        let level = settings.tileable ? inner.quantile(1 - Float(min(max(black, blackRange.lowerBound), blackRange.upperBound)))
             : anchoredLevel(black: black)
 
         // Distance moyenne entre deux transitions sur une ligne = période × π / 4
@@ -269,8 +276,20 @@ public enum Vermiculate {
         }
         let measured = 4 / Double.pi * (Double(rows) * w) / Double(max(transitions, 1))
 
-        for j in 0..<rows {
-            for i in 0..<columns { page.values[(j + 1) * page.width + i + 1] -= level }
+        if let gradient, let axes = pattern.axes {
+            // Les positions partent du fond perdu ; le dégradé, de la page finale.
+            let progress = gradient.progress(width: settings.width, height: settings.height)
+            for j in 0..<rows {
+                let y = axes.y.positions[j] - bleed
+                for i in 0..<columns {
+                    let share = black + (gradient.end - black) * progress(axes.x.positions[i] - bleed, y)
+                    page.values[(j + 1) * page.width + i + 1] -= anchoredLevel(black: share)
+                }
+            }
+        } else {
+            for j in 0..<rows {
+                for i in 0..<columns { page.values[(j + 1) * page.width + i + 1] -= level }
+            }
         }
 
         let minimumArea = pow(0.2 * settings.spacing, 2)

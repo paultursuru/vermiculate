@@ -6,7 +6,7 @@ var output: String?
 var arguments = Array(CommandLine.arguments.dropFirst())
 
 func usage() -> Never {
-    print("usage: vermiculate [--width mm] [--height mm] [--spacing mm] [--black 0.35-0.65] [--seed n] [--out fichier.svg]")
+    print("usage: vermiculate [--width mm] [--height mm] [--spacing mm] [--black 0.2-0.8] [--seed n] [--out fichier.svg]")
     exit(1)
 }
 

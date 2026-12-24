@@ -110,8 +110,7 @@ struct ContentView: View {
 
             slider("Densité", value: $model.spacing, range: 3...15, step: 0.5,
                    label: "\(model.spacing.formatted(.number.precision(.fractionLength(0...1)))) mm entre les vers")
-            slider("Épaisseur", value: $model.black, range: 0.35...0.65, step: 0.01,
-                   label: "\(Int((model.black * 100).rounded())) % de noir")
+            thickness
 
             toggle("Aperçu détail 10 cm", isOn: $showDetail)
             toggle("Motif répétable (tuile)", isOn: $model.tileable)
@@ -143,6 +142,65 @@ struct ContentView: View {
             }
 
         }
+    }
+
+    private var thickness: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            let gradient = model.gradient
+            blackSlider(gradient == nil ? "Épaisseur" : gradient?.shape == .linear ? "Épaisseur au départ" : "Épaisseur au centre",
+                        value: $model.black)
+            if model.tileable {
+                if model.gradientShape != nil {
+                    Text("Une tuile répétable garde une épaisseur uniforme, pour se raccorder.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Remplissage")
+                    Picker("Remplissage", selection: $model.gradientShape) {
+                        Text("Uniforme").tag(ThicknessGradient.Shape?.none)
+                        Text("Linéaire").tag(ThicknessGradient.Shape?.some(.linear))
+                        Text("Radial").tag(ThicknessGradient.Shape?.some(.radial))
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .help("Épaisseur uniforme, ou en dégradé dans la page")
+                    .onChange(of: model.gradientShape) { model.refresh() }
+                }
+            }
+            if let gradient {
+                blackSlider(gradient.shape == .linear ? "Épaisseur à l'arrivée" : "Épaisseur au bord", value: $model.gradientEnd)
+                switch gradient.shape {
+                case .linear:
+                    slider("Direction", value: $model.gradientAngle, range: -180...180, step: 15,
+                           label: "\(direction(model.gradientAngle)) \(Int(model.gradientAngle.rounded()))°")
+                        .help("Comme dans Illustrator : 0° vers la droite, 90° vers le haut, -90° vers le bas")
+                case .radial:
+                    slider("Centre, depuis la gauche", value: $model.gradientX, range: 0...1, step: 0.05,
+                           label: "\(Int((model.gradientX * 100).rounded())) %")
+                    slider("Centre, depuis le haut", value: $model.gradientY, range: 0...1, step: 0.05,
+                           label: "\(Int((model.gradientY * 100).rounded())) %")
+                }
+            }
+            let shares = [model.black, gradient?.end ?? model.black]
+            if shares.contains(where: { $0 < 0.295 || $0 > 0.705 }) {
+                Text("Sous 30 % ou au-dessus de 70 % de noir, les traits les plus fins se coupent par endroits.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func blackSlider(_ title: String, value: Binding<Double>) -> some View {
+        slider(title, value: value, range: Vermiculate.blackRange, step: 0.01,
+               label: "\(Int((value.wrappedValue * 100).rounded())) % de noir")
+    }
+
+    /// La flèche la plus proche de l'angle.
+    private func direction(_ angle: Double) -> String {
+        let arrows = ["→", "↗", "↑", "↖", "←", "↙", "↓", "↘"]
+        return arrows[(Int((angle / 45).rounded()) + 8) % 8]
     }
 
     /// Le code complet du motif : avec les réglages, il suffit à redessiner le même motif.
@@ -229,7 +287,7 @@ struct ContentView: View {
             } label: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(String(recipe.seed)).font(.system(.caption, design: .monospaced))
-                    Text("\(size) · \(recipe.spacing.formatted()) mm · \(Int((recipe.black * 100).rounded())) %"
+                    Text("\(size) · \(recipe.spacing.formatted()) mm · \(recipe.blackText)"
                          + (recipe.tileable ? " · tuile" : ""))
                         .font(.caption2).foregroundStyle(.secondary)
                 }

@@ -4,7 +4,7 @@ import Foundation
 public enum SeriesMode: String, CaseIterable, Identifiable, Sendable {
     /// Mêmes réglages, une graine différente par motif.
     case seeds
-    /// Même graine, de peu à beaucoup de noir.
+    /// Même graine, de peu à beaucoup de noir, sans dégradé.
     case black
     /// Même graine, du serré au large.
     case spacing
@@ -15,6 +15,7 @@ public enum SeriesMode: String, CaseIterable, Identifiable, Sendable {
 }
 
 public enum Series {
+    /// Plus étroit que `Vermiculate.blackRange` : les traits y restent entiers.
     public static let blackRange = 0.35...0.65
     public static let spacingRange = 3.0...15.0
 
@@ -34,7 +35,9 @@ public enum Series {
                 recipe.seed = seed(after: base.seed, index: index)
                 recipe.tileable = true
                 recipe.bleed = 0
+                recipe.gradient = nil
             case .black:
+                recipe.gradient = nil
                 recipe.black = rounded(blackRange.lowerBound + (blackRange.upperBound - blackRange.lowerBound) * fraction, to: 0.01)
             case .spacing:
                 // Autour de l'espacement de départ : de moitié moins à deux fois plus, dans les limites de l'app.
@@ -62,12 +65,20 @@ public enum Series {
 }
 
 extension VermiculateRecipe {
+    /// Le noir en pour cent, ou les deux valeurs du dégradé.
+    private func percents(_ separator: String) -> String {
+        ([black] + (gradient.map { [$0.end] } ?? [])).map { "\(Int(($0 * 100).rounded()))" }.joined(separator: separator)
+    }
+
+    /// Le noir, à lire dans une légende : « 50 % » ou « 50 → 35 % ».
+    public var blackText: String { percents(" → ") + " %" }
+
     /// Nom de fichier sans extension : dimensions, espacement, noir et graine complète,
     /// précédés du rang dans la série.
     public func fileStem(series index: Int? = nil) -> String {
         func number(_ value: Double) -> String { String(format: "%g", value) }
         let rank = index.map { String(format: "serie_%02d_", $0) } ?? ""
-        return "vermiculate_\(rank)\(number(width))x\(number(height))mm_\(number(spacing))mm_\(Int((black * 100).rounded()))_\(seed)"
+        return "vermiculate_\(rank)\(number(width))x\(number(height))mm_\(number(spacing))mm_\(percents("-"))_\(seed)"
             + (tileable ? "_tuile" : "") + (inverted ? "_inverse" : "")
     }
 }

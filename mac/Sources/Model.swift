@@ -58,6 +58,14 @@ final class Model: ObservableObject {
     @Published var height = stored("height", "594") { didSet { defaults.set(height, forKey: "height") } }
     @Published var spacing = stored("spacing", 6.0) { didSet { defaults.set(spacing, forKey: "spacing") } }
     @Published var black = stored("black", 0.5) { didSet { defaults.set(black, forKey: "black") } }
+    /// Dégradé d'épaisseur : absent, l'épaisseur est uniforme. `black` en est le départ.
+    @Published var gradientShape = ThicknessGradient.Shape(rawValue: stored("gradientShape", "")) {
+        didSet { defaults.set(gradientShape?.rawValue ?? "", forKey: "gradientShape") }
+    }
+    @Published var gradientEnd = stored("gradientEnd", 0.25) { didSet { defaults.set(gradientEnd, forKey: "gradientEnd") } }
+    @Published var gradientAngle = stored("gradientAngle", -90.0) { didSet { defaults.set(gradientAngle, forKey: "gradientAngle") } }
+    @Published var gradientX = stored("gradientX", 0.5) { didSet { defaults.set(gradientX, forKey: "gradientX") } }
+    @Published var gradientY = stored("gradientY", 0.5) { didSet { defaults.set(gradientY, forKey: "gradientY") } }
     @Published var tileable = stored("tileable", false) { didSet { defaults.set(tileable, forKey: "tileable") } }
     @Published var inverted = stored("inverted", false) { didSet { defaults.set(inverted, forKey: "inverted") } }
     @Published var bleed = stored("bleed", "0") { didSet { defaults.set(bleed, forKey: "bleed") } }
@@ -122,6 +130,7 @@ final class Model: ObservableObject {
 
     private struct Rendered: Equatable {
         let black: Double
+        let gradient: ThicknessGradient?
         let inverted: Bool
         let repeated: Bool
     }
@@ -209,11 +218,32 @@ final class Model: ObservableObject {
         value.formatted(.number.grouping(.never).precision(.fractionLength(0...2)))
     }
 
+    /// Le dégradé choisi, absent si l'épaisseur est uniforme ou si le motif est une tuile.
+    var gradient: ThicknessGradient? {
+        guard !tileable, let gradientShape else { return nil }
+        return ThicknessGradient(shape: gradientShape, end: gradientEnd, angle: gradientAngle,
+                                 centerX: gradientX, centerY: gradientY)
+    }
+
+    private static func allowedBlack(_ value: Double) -> Double {
+        min(max(value, Vermiculate.blackRange.lowerBound), Vermiculate.blackRange.upperBound)
+    }
+
+    /// Reprend un dégradé enregistré ; absent, l'épaisseur redevient uniforme.
+    private func setGradient(_ gradient: ThicknessGradient?) {
+        gradientShape = gradient?.shape
+        guard let gradient else { return }
+        gradientEnd = Self.allowedBlack(gradient.end)
+        gradientAngle = min(max(gradient.angle, -180), 180)
+        gradientX = min(max(gradient.centerX, 0), 1)
+        gradientY = min(max(gradient.centerY, 0), 1)
+    }
+
     /// Le préréglage dont tous les réglages sont ceux d'en ce moment, s'il y en a un.
     var presetName: String? {
         (Preset.builtIn + personalPresets).first { preset in
             abs(preset.spacing - spacing) < 0.01 && abs(preset.black - black) < 0.005
-                && preset.tileable == tileable && preset.inverted == inverted
+                && preset.gradient == gradient && preset.tileable == tileable && preset.inverted == inverted
                 && preset.whiteBackground == whiteBackground && preset.format == format.rawValue
                 && preset.dpi == dpi
                 && (preset.paper == nil || preset.paper == paperSize.rawValue)
@@ -226,6 +256,7 @@ final class Model: ObservableObject {
         guard let preset = (Preset.builtIn + personalPresets).first(where: { $0.name == name }) else { return }
         spacing = preset.spacing
         black = preset.black
+        setGradient(preset.gradient)
         tileable = preset.tileable
         inverted = preset.inverted
         whiteBackground = preset.whiteBackground
@@ -250,7 +281,7 @@ final class Model: ObservableObject {
         }
         let preset = Preset(name: name, spacing: spacing, black: black, tileable: tileable, inverted: inverted,
                             whiteBackground: whiteBackground, format: format.rawValue, dpi: dpi,
-                            paper: paperSize == .custom ? nil : paperSize.rawValue, bleed: bleed)
+                            paper: paperSize == .custom ? nil : paperSize.rawValue, bleed: bleed, gradient: gradient)
         personalPresets.removeAll { $0.name.caseInsensitiveCompare(name) == .orderedSame }
         personalPresets.append(preset)
     }
@@ -391,7 +422,8 @@ final class Model: ObservableObject {
     /// Les réglages qui, avec le code du motif, redessinent le même motif.
     var recipe: VermiculateRecipe? {
         guard ink?.problem == nil else { return nil }
-        return settings.map { VermiculateRecipe(settings: $0, inverted: inverted, ink: ink, cropMarks: cropMarks) }
+        return settings.map { VermiculateRecipe(settings: $0, inverted: inverted, ink: ink, cropMarks: cropMarks,
+                                                 gradient: gradient) }
     }
 
     func copyCode() {
@@ -473,7 +505,8 @@ final class Model: ObservableObject {
         width = text(recipe.width)
         height = text(recipe.height)
         spacing = min(max(recipe.spacing, 3), 15)
-        black = min(max(recipe.black, 0.35), 0.65)
+        black = Self.allowedBlack(recipe.black)
+        setGradient(recipe.gradient)
         tileable = recipe.tileable
         inverted = recipe.inverted
         bleed = text(recipe.bleed)
@@ -539,7 +572,7 @@ final class Model: ObservableObject {
     var currentExport: PatternExport? {
         guard !isWorking, message == nil, let recipe, var wanted = settings, let result else { return nil }
         wanted.black = 0.5
-        guard pattern?.settings == wanted, rendered?.black == black, rendered?.inverted == inverted,
+        guard pattern?.settings == wanted, rendered?.black == black, rendered?.gradient == gradient, rendered?.inverted == inverted,
               Exporter.problem(with: result, options: exportOptions) == nil else { return nil }
         return PatternExport(result: result, recipe: recipe, options: exportOptions)
     }
@@ -589,7 +622,7 @@ final class Model: ObservableObject {
         }
         message = ink?.problem
         wanted.black = 0.5 // l'épaisseur ne fait pas partie du dessin
-        let target = Rendered(black: black, inverted: inverted, repeated: tileable && showRepeat)
+        let target = Rendered(black: black, gradient: gradient, inverted: inverted, repeated: tileable && showRepeat)
         let reusable = pattern?.settings == wanted ? pattern : nil
         if reusable != nil && target == rendered {
             await checkThinness()
@@ -601,7 +634,7 @@ final class Model: ObservableObject {
         let drawing = wanted
         let (newPattern, newResult, newPreview) = await Task.detached(priority: .userInitiated) {
             let pattern = reusable ?? Vermiculate.simulate(drawing)
-            let result = Vermiculate.render(pattern, black: target.black, inverted: target.inverted)
+            let result = Vermiculate.render(pattern, black: target.black, gradient: target.gradient, inverted: target.inverted)
             return (pattern, result, Preview(page: draw(result, detail: false, repeated: target.repeated),
                                              detail: draw(result, detail: true, repeated: target.repeated),
                                              pageArea: drawnArea(result, detail: false, repeated: target.repeated),

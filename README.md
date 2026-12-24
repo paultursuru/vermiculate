@@ -15,6 +15,7 @@ Pour compiler l’application soi-même, voir [Installation depuis les sources](
 - formats A4, A3, A2 et A1, ou dimensions personnalisées en millimètres, qu’on peut enregistrer sous un nom (à renommer ou supprimer) ;
 - orientation portrait ou paysage ;
 - réglage de la densité du motif et de la proportion de noir ;
+- dégradé d’épaisseur dans la page, linéaire (avec une direction) ou radial (avec un centre) ;
 - aperçu pleine page et aperçu détaillé sur 10 cm ;
 - motif répétable, avec prévisualisation de quatre tuiles raccordées ;
 - fond perdu de 0 à 50 mm pour les exports destinés à l’impression ;
@@ -31,7 +32,7 @@ Pour compiler l’application soi-même, voir [Installation depuis les sources](
 - copie du motif avec `⌘C` et glisser depuis l’aperçu, vers Illustrator, InDesign ou le Finder ;
 - tirage aléatoire d’un nouveau motif avec `⌘R` et enregistrement avec `⌘S`.
 
-Le fond perdu prolonge le motif autour de la page, et agrandir la page en révèle davantage, à partir du centre : le dessin déjà visible ne change pas. Cela vaut à densité égale, et pas pour les tuiles répétables, dessinées à leurs dimensions exactes.
+Le fond perdu prolonge le motif autour de la page, et agrandir la page en révèle davantage, à partir du centre : le dessin déjà visible ne change pas. Cela vaut à densité égale, et pas pour les tuiles répétables, dessinées à leurs dimensions exactes. Un dégradé d’épaisseur s’adapte aux dimensions de la page : l’agrandir garde le dessin, mais change l’épaisseur des traits.
 
 La densité correspond à la distance moyenne entre deux vers du motif. L’épaisseur modifie la quantité de noir, mais pas le dessin sous-jacent. Les réglages sont mémorisés entre les lancements ; le motif aléatoire courant, lui, ne l’est pas tant qu’il n’a pas été enregistré.
 
@@ -129,6 +130,15 @@ Le ton direct n’existe que dans le PDF : c’est le format conseillé pour l�
 
 Les traits de coupe agrandissent la page du PDF de 9 mm de chaque côté du fond perdu, sans changer les cadres de coupe et de fond perdu. Ils sont en noir seul, ou sur toutes les plaques (« All ») avec un ton direct. Comme l’encre, l’option vaut pour les tuiles et les séries, est enregistrée dans le fichier de réglages et n’est pas changée par les préréglages.
 
+### Faire varier l’épaisseur dans la page
+
+Sous **Remplissage**, choisir **Linéaire** ou **Radial**, puis l’épaisseur à l’arrivée, entre 20 et 80 % de noir comme celle de départ. Le dessin ne change pas, seulement l’épaisseur des traits. En dessous de 30 %, des traits noirs se coupent par endroits ; au-dessus de 70 %, ce sont les blancs.
+
+- **Linéaire** : le dégradé traverse toute la page selon la direction choisie. Les angles sont ceux d’Illustrator : 0° vers la droite, 90° vers le haut, -90° vers le bas.
+- **Radial** : il part du centre choisi et se termine au coin de la page le plus éloigné.
+
+Le dégradé est calé sur la page finale : ajouter un fond perdu ne le décale pas. Il est enregistré dans le fichier de réglages et dans les préréglages personnels ; les préréglages fournis remettent une épaisseur uniforme. Les séries le conservent, sauf « Épaisseur, du clair au foncé » (de 35 à 65 % de noir) et les tuiles. Il est désactivé pour les tuiles, qui ne se raccorderaient plus, et n’existe pas en ligne de commande.
+
 ### Copier ou glisser le motif
 
 **Copier le motif** (`⌘C`) place un PDF vectoriel dans le presse-papiers, à la taille du motif et sans traits de coupe, quel que soit le format choisi. Dans un champ de texte, `⌘C` copie le texte, comme d’habitude.
@@ -174,7 +184,7 @@ Options disponibles :
 | `--width mm` | Largeur du document |
 | `--height mm` | Hauteur du document |
 | `--spacing mm` | Densité, c’est-à-dire l’espacement demandé |
-| `--black 0.35-0.65` | Proportion de noir |
+| `--black 0.2-0.8` | Proportion de noir |
 | `--seed n` | Code du motif (graine aléatoire) ; permet de reproduire exactement un motif |
 | `--out fichier.svg` | Fichier SVG de sortie ; par défaut `vermiculate-<seed>.svg` |
 

@@ -15,7 +15,7 @@ extension SeriesMode {
     var explanation: String {
         switch self {
         case .seeds: return "Mêmes réglages, un dessin différent par motif. Le premier est le motif actuel."
-        case .black: return "Même dessin, de 35 % à 65 % de noir. Un seul calcul."
+        case .black: return "Même dessin, de 35 % à 65 % de noir, sans dégradé. Un seul calcul."
         case .spacing: return "Même code de motif, de la moitié au double de la densité actuelle (3 à 15 mm)."
         case .tiles: return "Motifs répétables de mêmes dimensions, sans fond perdu."
         }
@@ -90,7 +90,7 @@ final class SeriesModel: ObservableObject {
                 let reusable = previous?.settings == wanted ? previous : nil
                 let (pattern, thumbnail) = await Task.detached(priority: .userInitiated) {
                     let pattern = reusable ?? Vermiculate.simulate(wanted)
-                    let result = Vermiculate.render(pattern, black: recipe.black, inverted: recipe.inverted)
+                    let result = Vermiculate.render(pattern, black: recipe.black, gradient: recipe.gradient, inverted: recipe.inverted)
                     return (pattern, draw(result, detail: false, repeated: false, pixels: 420))
                 }.value
                 previous = pattern
@@ -165,13 +165,13 @@ final class SeriesModel: ObservableObject {
         for item in chosen {
             let recipe = item.recipe
             let result = await Task.detached(priority: .userInitiated) {
-                Vermiculate.render(item.pattern, black: recipe.black, inverted: recipe.inverted)
+                Vermiculate.render(item.pattern, black: recipe.black, gradient: recipe.gradient, inverted: recipe.inverted)
             }.value
             let size = "\(recipe.width.formatted(.number.grouping(.never))) × \(recipe.height.formatted(.number.grouping(.never))) mm"
             let spacing = recipe.spacing.formatted(.number.precision(.fractionLength(0...1)))
             entries.append(SheetEntry(
                 result: result,
-                caption: "\(item.number) · \(size) · \(spacing) mm · \(Int((recipe.black * 100).rounded())) %"
+                caption: "\(item.number) · \(size) · \(spacing) mm · \(recipe.blackText)"
                     + (recipe.tileable ? " · tuile" : "") + (recipe.inverted ? " · inversé" : ""),
                 detail: "code \(recipe.seed)"))
             progress += 1
@@ -209,7 +209,8 @@ final class SeriesModel: ObservableObject {
             let url = folder.appendingPathComponent(name)
             do {
                 try await Task.detached(priority: .userInitiated) {
-                    let result = Vermiculate.render(item.pattern, black: item.recipe.black, inverted: item.recipe.inverted)
+                    let result = Vermiculate.render(item.pattern, black: item.recipe.black, gradient: item.recipe.gradient,
+                                                   inverted: item.recipe.inverted)
                     if let problem = Exporter.problem(with: result, options: options) { throw ExportError(problem) }
                     try Exporter.write(result, recipe: item.recipe, to: url, options: options)
                 }.value
