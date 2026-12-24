@@ -103,17 +103,57 @@ public struct VermiculatePattern: Sendable {
     let page: Grid
     let columns: Int
     let rows: Int
+    /// Position en mm des colonnes et des lignes, si elles ne sont pas réparties également sur la page.
+    var axes: (x: PageAxis, y: PageAxis)?
+}
+
+/// Les nœuds d'une dimension de la page : à pas fixe depuis le centre, plus un exactement sur chaque bord.
+/// Le pas ne dépend donc pas de la longueur de la page.
+struct PageAxis: Sendable {
+    /// Coordonnées en pas de grille, 0 au centre de la page.
+    let coordinates: [Double]
+    let positions: [Double]
+
+    init(length: Double, step: Double) {
+        let half = length / 2 / step
+        // Un nœud presque sur le bord ferait une cellule de largeur nulle.
+        let last = max(Int((half - 1e-3).rounded(.down)), 0)
+        coordinates = [-half] + (-last...last).map(Double.init) + [half]
+        positions = [0] + (-last...last).map { length / 2 + Double($0) * step } + [length]
+    }
+
+    /// Position en mm d'un indice fractionnaire ; hors de la page, on reste sur le bord.
+    func position(_ index: Double) -> Double {
+        let i = Int(index.rounded(.down))
+        if i < 0 { return positions[0] }
+        if i >= positions.count - 1 { return positions[positions.count - 1] }
+        return positions[i] + (index - Double(i)) * (positions[i + 1] - positions[i])
+    }
 }
 
 public enum Vermiculate {
     static let samplesPerSpacing = 10.0
     /// Corrige la période obtenue par l'itération pour qu'elle corresponde à la demande.
     static let calibration: Float = 1.0
+    /// Cellules simulées autour de la page pour que le bord de la simulation n'y change rien
+    /// (mesuré : plus aucune différence à partir de 6 espacements).
+    static let stableMargin = 6 * Int(samplesPerSpacing)
+
+    /// Seuil fixe pour une part de noir. Il est mesuré sur de très grands motifs, et non sur la page :
+    /// l'épaisseur des traits ne dépend ainsi ni du format ni du fond perdu.
+    static func anchoredLevel(black: Double) -> Float {
+        let levels = [0, 0.2636, 0.4773, 0.6770] // à 50, 45, 40 et 35 % de noir, symétrique au-delà
+        let distance = 0.5 - min(max(black, 0.35), 0.65)
+        let position = abs(distance) / 0.05
+        let i = min(Int(position), levels.count - 2)
+        let level = levels[i] + (position - Double(i)) * (levels[i + 1] - levels[i])
+        return Float(distance < 0 ? -level : level)
+    }
 
     /// Nombre de cellules à simuler, pour refuser les formats trop lourds.
     public static func cellCount(_ settings: VermiculateSettings) -> Double {
         let step = settings.spacing / samplesPerSpacing
-        let extra = 4 * samplesPerSpacing + 1
+        let extra = settings.tileable ? 1 : Double(2 * stableMargin) + 1
         return (settings.drawnWidth / step + extra) * (settings.drawnHeight / step + extra)
     }
 
@@ -122,37 +162,56 @@ public enum Vermiculate {
     }
 
     public static func simulate(_ settings: VermiculateSettings) -> VermiculatePattern {
-        let w = settings.drawnWidth, h = settings.drawnHeight
+        settings.tileable ? simulateTile(settings) : simulatePage(settings)
+    }
+
+    /// Agrandir la page ou le fond perdu prolonge le dessin sans le changer.
+    private static func simulatePage(_ settings: VermiculateSettings) -> VermiculatePattern {
         let step = settings.spacing / samplesPerSpacing
-        let tileable = settings.tileable
-        // Une tuile compte un nombre entier de pas ; son dernier nœud recopie le premier.
-        func nodes(_ length: Double) -> Int {
-            let cells = tileable ? max((length / step).rounded(), samplesPerSpacing) : (length / step).rounded(.up)
-            return Int(cells) + 1
+        let x = PageAxis(length: settings.drawnWidth, step: step)
+        let y = PageAxis(length: settings.drawnHeight, step: step)
+        func half(_ axis: PageAxis) -> Int { Int(axis.coordinates.last!.rounded(.up)) + stableMargin }
+        let halfWidth = half(x), halfHeight = half(y)
+        let field = Grid.anchoredTuring(halfWidth: halfWidth, halfHeight: halfHeight,
+                                        wavelength: Float(samplesPerSpacing) * calibration, seed: settings.seed)
+
+        // Sur les bords, qui tombent entre deux nœuds, la valeur est interpolée.
+        func value(_ x: Double, _ y: Double) -> Float {
+            let i = Int(x.rounded(.down)), j = Int(y.rounded(.down))
+            let fx = Float(x - Double(i)), fy = Float(y - Double(j))
+            let n = (j + halfHeight) * field.width + i + halfWidth
+            let top = field.values[n] * (1 - fx) + field.values[n + 1] * fx
+            let bottom = field.values[n + field.width] * (1 - fx) + field.values[n + field.width + 1] * fx
+            return top * (1 - fy) + bottom * fy
         }
-        let columns = nodes(w), rows = nodes(h)
-
-        // On simule plus grand que la page, pour que les bords n'orientent pas le motif.
-        // Une tuile n'a pas de bords : pas de marge, et le dernier nœud n'est pas simulé.
-        let margin = tileable ? 0 : Int(samplesPerSpacing * 2)
-        let periodX = columns - 1, periodY = rows - 1
-        let field = Grid.turing(width: tileable ? periodX : columns + 2 * margin,
-                                height: tileable ? periodY : rows + 2 * margin,
-                                wavelength: Float(samplesPerSpacing) * calibration,
-                                black: 0.5,
-                                seed: settings.seed, wrapping: tileable)
-
-        // Recadrage à la page, avec un anneau blanc qui ferme les formes au bord.
+        let columns = x.coordinates.count, rows = y.coordinates.count
         var page = Grid(width: columns + 2, height: rows + 2,
                         values: [Float](repeating: -1, count: (columns + 2) * (rows + 2)))
         for j in 0..<rows {
             for i in 0..<columns {
-                let x = tileable ? i % periodX : i + margin
-                let y = tileable ? j % periodY : j + margin
-                page.values[(j + 1) * page.width + i + 1] = field.values[y * field.width + x]
+                page.values[(j + 1) * page.width + i + 1] = value(x.coordinates[i], y.coordinates[j])
             }
         }
+        return VermiculatePattern(settings: settings, page: page, columns: columns, rows: rows, axes: (x, y))
+    }
 
+    /// Une tuile n'a pas de bords : ses dimensions sont un nombre entier de pas, et le champ est périodique.
+    private static func simulateTile(_ settings: VermiculateSettings) -> VermiculatePattern {
+        let step = settings.spacing / samplesPerSpacing
+        func cells(_ length: Double) -> Int { Int(max((length / step).rounded(), samplesPerSpacing)) }
+        let periodX = cells(settings.drawnWidth), periodY = cells(settings.drawnHeight)
+        let field = Grid.tileTuring(width: periodX, height: periodY,
+                                    wavelength: Float(samplesPerSpacing) * calibration, seed: settings.seed)
+
+        // Le dernier nœud recopie le premier ; un anneau blanc ferme les formes au bord.
+        let columns = periodX + 1, rows = periodY + 1
+        var page = Grid(width: columns + 2, height: rows + 2,
+                        values: [Float](repeating: -1, count: (columns + 2) * (rows + 2)))
+        for j in 0..<rows {
+            for i in 0..<columns {
+                page.values[(j + 1) * page.width + i + 1] = field.values[(j % periodY) * periodX + i % periodX]
+            }
+        }
         return VermiculatePattern(settings: settings, page: page, columns: columns, rows: rows)
     }
 
@@ -178,7 +237,8 @@ public enum Vermiculate {
                 for i in 0..<columns { page.values[(j + 1) * page.width + i + 1] *= -1 }
             }
         }
-        let level = inner.quantile(1 - Float(min(max(black, 0.35), 0.65)))
+        let level = settings.tileable ? inner.quantile(1 - Float(min(max(black, 0.35), 0.65)))
+            : anchoredLevel(black: black)
 
         // Distance moyenne entre deux transitions sur une ligne = période × π / 4
         // pour des bandes orientées au hasard.
@@ -223,11 +283,15 @@ public enum Vermiculate {
             func onPage(_ value: Double, _ length: Double) -> Double {
                 value >= length - snap ? length : value <= snap ? 0 : value
             }
-            let inMillimetres = loop.map {
-                Point(x: onPage(($0.x - 1) * stepX, w), y: onPage(($0.y - 1) * stepY, h))
+            let inMillimetres = loop.map { point in
+                if let axes = pattern.axes {
+                    return Point(x: axes.x.position(point.x - 1), y: axes.y.position(point.y - 1))
+                }
+                return Point(x: onPage((point.x - 1) * stepX, w), y: onPage((point.y - 1) * stepY, h))
             }
-            // Dans une tuile, un petit morceau au bord est la suite d'une forme d'en face.
-            let cut = settings.tileable && inMillimetres.contains { $0.x <= 0 || $0.y <= 0 || $0.x >= w || $0.y >= h }
+            // Un petit morceau au bord est la suite d'une forme d'en face dans une tuile,
+            // ou d'une forme qui continue dans le fond perdu.
+            let cut = inMillimetres.contains { $0.x <= 0 || $0.y <= 0 || $0.x >= w || $0.y >= h }
             if !cut && abs(signedArea(inMillimetres)) < minimumArea { continue }
             let reduced = simplified(inMillimetres, tolerance: min(settings.spacing * 0.012, 0.1))
             if reduced.count < 3 { continue }

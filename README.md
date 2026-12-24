@@ -27,6 +27,8 @@ Pour compiler l’application soi-même, voir [Installation depuis les sources](
 - planche contact d’une série (PDF paginé ou PNG, avec les réglages sous chaque motif), sélection des motifs à exporter, et PDF multipage avec un motif par page à sa taille réelle ;
 - tirage aléatoire d’un nouveau motif avec `⌘R` et enregistrement avec `⌘S`.
 
+Le fond perdu prolonge le motif autour de la page, et agrandir la page en révèle davantage, à partir du centre : le dessin déjà visible ne change pas. Cela vaut à densité égale, et pas pour les tuiles répétables, dessinées à leurs dimensions exactes.
+
 La densité correspond à la distance moyenne entre deux vers du motif. L’épaisseur modifie la quantité de noir, mais pas le dessin sous-jacent. Les réglages sont mémorisés entre les lancements ; le motif aléatoire courant, lui, ne l’est pas tant qu’il n’a pas été enregistré.
 
 ## Installation depuis les sources

@@ -12,3 +12,7 @@ Il s'utilise aussi en ligne de commande, depuis ce dossier :
 - `--seed` : facultatif. Sans lui, chaque lancement donne un motif différent.
 
 `./examples.sh` génère quelques exemples A2 dans `out/`.
+
+Tests, en version optimisée (sans elle, les simulations prennent plusieurs minutes) :
+
+    swift test -c release -Xswiftc -enable-testing

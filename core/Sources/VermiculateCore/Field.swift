@@ -82,10 +82,9 @@ struct Grid: Sendable {
         return high
     }
 
-    /// Motif de Turing : on répète flou, différence de flous et seuillage doux sur du bruit.
+    /// Motif de Turing d'une tuile répétable : on répète flou, différence de flous et seuillage doux sur du bruit.
     /// Le résultat est positif là où c'est noir.
-    static func turing(width: Int, height: Int, wavelength: Float, black: Float,
-                       seed: UInt64, wrapping: Bool = false, maxIterations: Int = 60) -> Grid {
+    static func tileTuring(width: Int, height: Int, wavelength: Float, seed: UInt64, maxIterations: Int = 60) -> Grid {
         var random = SeededRandom(state: seed)
         var state = Grid(width: width, height: height,
                          values: (0..<width * height).map { _ in random.next() * 2 - 1 })
@@ -94,10 +93,10 @@ struct Grid: Sendable {
         var previous = [Bool](repeating: false, count: width * height)
 
         for _ in 0..<maxIterations {
-            let narrow = state.blurred(sigma: sigma, wrapping: wrapping)
-            let wide = state.blurred(sigma: sigma * 1.6, wrapping: wrapping)
+            let narrow = state.blurred(sigma: sigma, wrapping: true)
+            let wide = state.blurred(sigma: sigma * 1.6, wrapping: true)
             for i in field.values.indices { field.values[i] = narrow.values[i] - wide.values[i] }
-            let level = field.quantile(1 - black)
+            let level = field.quantile(0.5)
             var energy: Float = 0
             for i in field.values.indices {
                 field.values[i] -= level
@@ -112,6 +111,44 @@ struct Grid: Sendable {
                 if isBlack != previous[i] { changed += 1; previous[i] = isBlack }
             }
             if changed < width * height / 1000 { break }
+        }
+        return field
+    }
+
+    /// Motif de Turing d'une page. Chaque cellule ne dépend que de ses environs : le bruit est tiré selon les
+    /// coordonnées, comptées depuis le centre, et le seuil, le gain et le nombre d'itérations sont fixes.
+    /// Au-delà de `Vermiculate.stableMargin` du bord, le champ est le même quelle que soit la taille simulée.
+    /// Changer une de ces constantes change tous les dessins : il faut alors augmenter `VermiculateRecipe.engineVersion`.
+    static func anchoredTuring(halfWidth: Int, halfHeight: Int, wavelength: Float, seed: UInt64) -> Grid {
+        let width = 2 * halfWidth + 1, height = 2 * halfHeight + 1
+        func mixed(_ value: UInt64) -> UInt64 {
+            var z = value &+ 0x9E37_79B9_7F4A_7C15
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return z ^ (z >> 31)
+        }
+        func bits(_ coordinate: Int) -> UInt64 { UInt64(bitPattern: Int64(coordinate)) }
+        let start = mixed(seed)
+        let columnKeys = (-halfWidth...halfWidth).map { mixed(start ^ bits($0)) }
+        var state = Grid(width: width, height: height, values: [])
+        state.values.reserveCapacity(width * height)
+        for y in -halfHeight...halfHeight {
+            for key in columnKeys {
+                state.values.append(Float(mixed(key ^ bits(y)) >> 40) / Float(1 << 24) * 2 - 1)
+            }
+        }
+
+        let sigma = wavelength / 5.72
+        // L'inverse de l'écart type du champ une fois le motif installé.
+        let gain: Float = 4
+        var field = state
+        for _ in 0..<60 {
+            let narrow = state.blurred(sigma: sigma, wrapping: false)
+            let wide = state.blurred(sigma: sigma * 1.6, wrapping: false)
+            for i in field.values.indices {
+                field.values[i] = (narrow.values[i] - wide.values[i]) * gain
+                state.values[i] = tanh(field.values[i] * 2)
+            }
         }
         return field
     }
