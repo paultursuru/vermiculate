@@ -251,6 +251,7 @@ struct ContentView: View {
                 }
                 .pickerStyle(.segmented)
             }
+            ink
             Grid(alignment: .leading) {
                 dimension("Fond perdu", text: $model.bleed)
             }
@@ -264,6 +265,47 @@ struct ContentView: View {
             toggle("Fond blanc dans le fichier", isOn: $model.whiteBackground)
             toggle("Écrire aussi un fichier réglages (.json) à côté", isOn: $model.writeRecipeFile)
         }
+    }
+
+    private var ink: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("Encre", selection: $model.spotInk) {
+                Text("Noir").tag(false)
+                Text("Ton direct").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: model.spotInk) { model.refresh() }
+            if model.spotInk {
+                HStack {
+                    TextField("Nom de l'encre", text: $model.inkName, prompt: Text("Nom de l'encre"))
+                        .labelsHidden()
+                        .focused($typing)
+                        .onSubmit { model.refresh() }
+                    ColorPicker("Couleur d'aperçu", selection: Binding(
+                        get: { color(model.ink) }, set: { model.inkColor = hex($0) }), supportsOpacity: false)
+                        .labelsHidden()
+                        .help("Couleur d'aperçu : elle ne change pas l'encre de l'imprimeur")
+                }
+                toggle("Surimpression", isOn: $model.inkOverprint)
+                    .help("L'encre s'ajoute à ce qu'elle recouvre au lieu de le remplacer")
+                Text(model.format == .pdf
+                     ? "Le PDF contient une seule encre, à ce nom."
+                     : "Le ton direct n'existe que dans le PDF : choisis ce format pour l'impression. Ici, le motif sera noir.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func color(_ ink: SpotInk?) -> Color {
+        let rgb = ink?.rgb ?? [0, 0, 0]
+        return Color(.sRGB, red: rgb[0], green: rgb[1], blue: rgb[2])
+    }
+
+    private func hex(_ color: Color) -> String {
+        guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return "#000000" }
+        let parts = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent].map { Int((min(max($0, 0), 1) * 255).rounded()) }
+        return "#" + parts.map { String(format: "%02X", $0) }.joined()
     }
 
     private func toggle(_ title: String, isOn: Binding<Bool>) -> some View {
@@ -310,6 +352,12 @@ struct ContentView: View {
                 Image(nsImage: showDetail ? preview.detail : preview.page)
                     .resizable()
                     .scaledToFit()
+                    .overlay {
+                        // En mode « écran », le noir prend la couleur de l'encre et le blanc reste blanc.
+                        if model.format == .pdf, let ink = model.ink {
+                            color(ink).blendMode(.screen).allowsHitTesting(false)
+                        }
+                    }
                     .border(.gray.opacity(0.4))
             }
             if model.isWorking {

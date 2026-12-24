@@ -60,6 +60,12 @@ final class Model: ObservableObject {
     @Published var writeRecipeFile = stored("writeRecipeFile", false) {
         didSet { defaults.set(writeRecipeFile, forKey: "writeRecipeFile") }
     }
+    @Published var spotInk = stored("spotInk", false) { didSet { defaults.set(spotInk, forKey: "spotInk") } }
+    @Published var inkName = stored("inkName", "Ton direct") { didSet { defaults.set(inkName, forKey: "inkName") } }
+    @Published var inkColor = stored("inkColor", "#E4002B") { didSet { defaults.set(inkColor, forKey: "inkColor") } }
+    @Published var inkOverprint = stored("inkOverprint", false) {
+        didSet { defaults.set(inkOverprint, forKey: "inkOverprint") }
+    }
     @Published var showRepeat = false { didSet { refresh() } }
     @Published private(set) var personalFormats: [CustomFormat] = {
         guard let data = defaults.data(forKey: "personalFormats") else { return [] }
@@ -330,9 +336,15 @@ final class Model: ObservableObject {
         history.clearRecent()
     }
 
+    /// Le ton direct choisi, absent si le motif est en noir.
+    var ink: SpotInk? {
+        spotInk ? SpotInk(name: inkName, color: inkColor, overprint: inkOverprint) : nil
+    }
+
     /// Les réglages qui, avec le code du motif, redessinent le même motif.
     var recipe: VermiculateRecipe? {
-        settings.map { VermiculateRecipe(settings: $0, inverted: inverted) }
+        guard ink?.problem == nil else { return nil }
+        return settings.map { VermiculateRecipe(settings: $0, inverted: inverted, ink: ink) }
     }
 
     func copyCode() {
@@ -342,7 +354,7 @@ final class Model: ObservableObject {
     /// Écrit les réglages et le code du motif dans un fichier .json choisi.
     func saveSettingsFile() {
         guard let recipe else {
-            message = "Dimensions : 10 à 5000 mm. Fond perdu : 0 à 50 mm."
+            message = ink?.problem ?? "Dimensions : 10 à 5000 mm. Fond perdu : 0 à 50 mm."
             return
         }
         Task {
@@ -418,6 +430,12 @@ final class Model: ObservableObject {
         tileable = recipe.tileable
         inverted = recipe.inverted
         bleed = text(recipe.bleed)
+        spotInk = recipe.ink != nil
+        if let ink = recipe.ink {
+            inkName = ink.name
+            inkColor = ink.color
+            inkOverprint = ink.overprint
+        }
         setSeed(recipe.seed, remembering: false)
     }
 
@@ -490,7 +508,7 @@ final class Model: ObservableObject {
             message = "Format trop grand pour cette densité : augmente l'espacement."
             return
         }
-        message = nil
+        message = ink?.problem
         wanted.black = 0.5 // l'épaisseur ne fait pas partie du dessin
         let target = Rendered(black: black, inverted: inverted, repeated: tileable && showRepeat)
         let reusable = pattern?.settings == wanted ? pattern : nil

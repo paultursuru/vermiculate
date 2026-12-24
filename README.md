@@ -19,6 +19,7 @@ Pour compiler l’application soi-même, voir [Installation depuis les sources](
 - motif répétable, avec prévisualisation de quatre tuiles raccordées ;
 - fond perdu de 0 à 50 mm pour les exports destinés à l’impression ;
 - export en SVG, PDF ou PNG à 150 ou 300 dpi ;
+- encre du PDF au choix : noir seul, ou un ton direct avec un nom libre, une couleur d’aperçu et la surimpression ;
 - inversion du noir et du blanc et, si nécessaire, ajout d’un fond blanc dans le fichier exporté ;
 - code du motif complet, visible, modifiable et copiable, dans les réglages avancés : avec les réglages, il redessine exactement le même motif ; enregistrement et chargement d’un fichier réglages et code motif (`.json`), également intégrés aux fichiers SVG, PDF et PNG ;
 - préréglages de style (Fine, Bold, Labyrinth, Quiet, Tile, A2 poster) qui changent les réglages sans toucher au code du motif, et préréglages personnels à enregistrer, renommer et supprimer ;
@@ -119,6 +120,8 @@ Le `.dmg` obtenu est signé, notarisé et agrafé : il s’ouvre sans avertissem
 
 Les dimensions et le fond perdu sont exprimés en millimètres. Le fond perdu est ajouté autour des dimensions finales et est ignoré lorsqu’un motif répétable est activé. Le SVG reste transparent par défaut ; l’option **Fond blanc dans le fichier** ajoute un fond opaque.
 
+Le ton direct n’existe que dans le PDF : c’est le format conseillé pour l’impression. Il s’applique aussi aux tuiles et aux séries exportées en PDF, et il est enregistré dans le fichier de réglages. Les préréglages ne le changent pas. Le SVG, le PNG et la planche contact restent en noir.
+
 ## Moteur en ligne de commande
 
 Le moteur Swift se trouve dans `core/` et peut être utilisé sans l’interface macOS :
@@ -153,7 +156,7 @@ cd core
 ./examples.sh
 ```
 
-Le CLI exporte du SVG. L’application macOS ajoute les exports PDF et PNG, ainsi que les options de fond blanc et d’inversion.
+Le CLI exporte du SVG. L’application macOS ajoute les exports PDF (avec ton direct) et PNG, ainsi que les options de fond blanc et d’inversion.
 
 ## Organisation du dépôt
 

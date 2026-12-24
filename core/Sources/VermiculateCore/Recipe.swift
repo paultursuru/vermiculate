@@ -24,9 +24,11 @@ public struct VermiculateRecipe: Codable, Equatable, Sendable {
     public var bleed: Double
     public var tileable: Bool
     public var inverted: Bool
+    /// Ton direct du PDF ; absent, le motif est en noir. Ne change pas le dessin.
+    public var ink: SpotInk?
 
     public init(width: Double, height: Double, spacing: Double, black: Double, seed: UInt64,
-                bleed: Double = 0, tileable: Bool = false, inverted: Bool = false) {
+                bleed: Double = 0, tileable: Bool = false, inverted: Bool = false, ink: SpotInk? = nil) {
         self.width = width
         self.height = height
         self.spacing = spacing
@@ -35,15 +37,16 @@ public struct VermiculateRecipe: Codable, Equatable, Sendable {
         self.bleed = bleed
         self.tileable = tileable
         self.inverted = inverted
+        self.ink = ink
     }
 
-    public init(settings: VermiculateSettings, inverted: Bool = false) {
+    public init(settings: VermiculateSettings, inverted: Bool = false, ink: SpotInk? = nil) {
         // Les curseurs laissent parfois des décimales parasites : on arrondit pour lire la recette.
         func rounded(_ value: Double) -> Double { (value * 10_000).rounded() / 10_000 }
         self.init(width: rounded(settings.width), height: rounded(settings.height),
                   spacing: rounded(settings.spacing), black: rounded(settings.black), seed: settings.seed,
                   bleed: settings.tileable ? 0 : rounded(settings.bleed), tileable: settings.tileable,
-                  inverted: inverted)
+                  inverted: inverted, ink: ink)
     }
 
     public var settings: VermiculateSettings {
@@ -54,7 +57,7 @@ public struct VermiculateRecipe: Codable, Equatable, Sendable {
     // MARK: Texte
 
     private enum Key: String, CodingKey {
-        case format, version, width, height, spacing, black, seed, bleed, tileable, inverted
+        case format, version, width, height, spacing, black, seed, bleed, tileable, inverted, ink
     }
 
     /// La graine est écrite en texte : un entier de 64 bits dépasse ce que lisent la plupart des outils JSON.
@@ -70,6 +73,7 @@ public struct VermiculateRecipe: Codable, Equatable, Sendable {
         try container.encode(bleed, forKey: .bleed)
         try container.encode(tileable, forKey: .tileable)
         try container.encode(inverted, forKey: .inverted)
+        try container.encodeIfPresent(ink, forKey: .ink)
     }
 
     public init(from decoder: Decoder) throws {
@@ -93,14 +97,26 @@ public struct VermiculateRecipe: Codable, Equatable, Sendable {
                   seed: seed,
                   bleed: try container.decodeIfPresent(Double.self, forKey: .bleed) ?? 0,
                   tileable: try container.decodeIfPresent(Bool.self, forKey: .tileable) ?? false,
-                  inverted: try container.decodeIfPresent(Bool.self, forKey: .inverted) ?? false)
+                  inverted: try container.decodeIfPresent(Bool.self, forKey: .inverted) ?? false,
+                  ink: try container.decodeIfPresent(SpotInk.self, forKey: .ink))
     }
 
     /// JSON lisible (`pretty`) ou sur une ligne, pour être glissé dans un fichier.
     public func json(pretty: Bool = true) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = pretty ? [.prettyPrinted, .sortedKeys] : [.sortedKeys]
-        return String(decoding: (try? encoder.encode(self)) ?? Data(), as: UTF8.self)
+        let json = String(decoding: (try? encoder.encode(self)) ?? Data(), as: UTF8.self)
+        return pretty ? json : Self.embeddable(json)
+    }
+
+    /// Le nom d'une encre est libre : dans un fichier, il ne doit ni fermer un commentaire SVG ni sortir de l'ASCII.
+    /// Ces caractères n'apparaissent que dans des textes JSON, où `\\u` les remplace.
+    private static func embeddable(_ json: String) -> String {
+        var result = ""
+        for unit in json.replacingOccurrences(of: "--", with: "-\\u002d").utf16 {
+            result += unit < 128 ? String(UnicodeScalar(UInt8(unit))) : String(format: "\\u%04x", unit)
+        }
+        return result
     }
 
     /// Refuse une version plus récente que celle de l'app. Le simple décodage ne la vérifie pas,
