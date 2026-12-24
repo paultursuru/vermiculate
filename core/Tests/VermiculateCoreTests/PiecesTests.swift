@@ -54,8 +54,9 @@ final class PiecesTests: XCTestCase {
     /// Couper les grosses formes ne change pas l'image, et chaque morceau est assez petit pour Illustrator.
     func testCuttingLargePiecesKeepsTheDrawing() {
         let limit = 150, scale = 8.0
-        for (black, tileable) in [(0.4, false), (0.65, false), (0.5, true)] {
-            let result = Vermiculate.generate(.init(width: 80, height: 60, spacing: 4, black: black, seed: 2, tileable: tileable))
+        for seed in 1...12 {
+            let (black, tileable) = [(0.4, false), (0.65, false), (0.5, true)][seed % 3]
+            let result = Vermiculate.generate(.init(width: 80, height: 60, spacing: 4, black: black, seed: UInt64(seed), tileable: tileable))
             let cut = result.exportPieces(limit: limit)
             XCTAssertGreaterThan(cut.count, result.pieces.count)
             XCTAssertLessThanOrEqual(cut.map(VermiculateResult.pointCount).max()!, limit)
