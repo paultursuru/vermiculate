@@ -122,6 +122,8 @@ Le `.dmg` obtenu est signé, notarisé et agrafé : il s’ouvre sans avertissem
 
 Les dimensions et le fond perdu sont exprimés en millimètres. Le fond perdu est ajouté autour des dimensions finales et est ignoré lorsqu’un motif répétable est activé. Le SVG reste transparent par défaut ; l’option **Fond blanc dans le fichier** ajoute un fond opaque.
 
+Dans le SVG et le PDF, chaque forme est un tracé séparé, avec ses trous ; dans le SVG, elles sont réunies dans un groupe « Vermiculate ». Illustrator n’affiche pas les contours trop longs : les plus grandes formes sont donc coupées en morceaux qui se chevauchent de 1 mm, sans différence visible.
+
 Le ton direct n’existe que dans le PDF : c’est le format conseillé pour l’impression. Il s’applique aussi aux tuiles et aux séries exportées en PDF, et il est enregistré dans le fichier de réglages. Les préréglages ne le changent pas. Le SVG, le PNG et la planche contact restent en noir.
 
 Les traits de coupe agrandissent la page du PDF de 9 mm de chaque côté du fond perdu, sans changer les cadres de coupe et de fond perdu. Ils sont en noir seul, ou sur toutes les plaques (« All ») avec un ton direct. Comme l’encre, l’option vaut pour les tuiles et les séries, est enregistrée dans le fichier de réglages et n’est pas changée par les préréglages.
