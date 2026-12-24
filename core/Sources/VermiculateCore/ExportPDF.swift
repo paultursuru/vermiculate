@@ -70,7 +70,7 @@ extension VermiculateResult {
         content += ink == nil ? "0 g\n" : "/Encre cs 1 scn\n"
         if ink?.overprint == true { content += "/Surimpression gs\n" }
         func pair(_ p: CGPoint) -> String { "\(n(p.x)) \(n(p.y))" }
-        for piece in pieces {
+        for piece in exportPieces() {
             for shape in piece {
                 content += "\(pair(shape.start)) m\n"
                 for segment in shape.segments {

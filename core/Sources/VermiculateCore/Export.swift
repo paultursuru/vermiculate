@@ -5,20 +5,7 @@ import UniformTypeIdentifiers
 
 extension VermiculateResult {
     /// Les formes en mm, origine en haut à gauche de la page finale.
-    public var cgPath: CGPath {
-        let path = CGMutablePath()
-        for shape in shapes {
-            path.move(to: shape.start)
-            for segment in shape.segments {
-                switch segment {
-                case .line(let end): path.addLine(to: end)
-                case .curve(let c1, let c2, let end): path.addCurve(to: end, control1: c1, control2: c2)
-                }
-            }
-            path.closeSubpath()
-        }
-        return path
-    }
+    public var cgPath: CGPath { Self.path(shapes[...]) }
 
     /// Remplit un contexte de `size` unités avec la page, débord compris.
     private func draw(in context: CGContext, size: CGSize, whiteBackground: Bool) {

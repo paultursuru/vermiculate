@@ -48,6 +48,35 @@ final class PiecesTests: XCTestCase {
         let result = Vermiculate.generate(.init(width: 60, height: 40, spacing: 5, black: 0.5, seed: 3))
         let group = try XCTUnwrap(try XMLDocument(xmlString: result.svg).rootElement()?.elements(forName: "g").first)
         XCTAssertEqual(group.attribute(forName: "id")?.stringValue, "Vermiculate")
-        XCTAssertEqual(group.elements(forName: "path").count, result.pieces.count)
+        XCTAssertEqual(group.elements(forName: "path").count, result.exportPieces().count)
+    }
+
+    /// Couper les grosses formes ne change pas l'image, et chaque morceau est assez petit pour Illustrator.
+    func testCuttingLargePiecesKeepsTheDrawing() {
+        let limit = 150, scale = 8.0
+        for (black, tileable) in [(0.4, false), (0.65, false), (0.5, true)] {
+            let result = Vermiculate.generate(.init(width: 80, height: 60, spacing: 4, black: black, seed: 2, tileable: tileable))
+            let cut = result.exportPieces(limit: limit)
+            XCTAssertGreaterThan(cut.count, result.pieces.count)
+            XCTAssertLessThanOrEqual(cut.map(VermiculateResult.pointCount).max()!, limit)
+
+            let width = Int(80 * scale), height = Int(60 * scale)
+            func rendered(_ paths: [CGPath]) -> [UInt8] {
+                var pixels = [UInt8](repeating: 255, count: width * height)
+                pixels.withUnsafeMutableBytes {
+                    let context = CGContext(data: $0.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                            bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!
+                    context.scaleBy(x: scale, y: scale)
+                    for path in paths {
+                        context.addPath(path)
+                        context.fillPath(using: .evenOdd)
+                    }
+                }
+                return pixels
+            }
+            let whole = rendered([result.cgPath]), pieces = rendered(cut.map { VermiculateResult.path($0) })
+            let different = zip(whole, pieces).filter { abs(Int($0) - Int($1)) > 64 }.count
+            XCTAssertLessThan(Double(different) / Double(whole.count), 0.0005)
+        }
     }
 }

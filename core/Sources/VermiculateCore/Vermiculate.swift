@@ -81,7 +81,7 @@ public struct VermiculateResult: Sendable {
         func pair(_ p: CGPoint) -> String { "\(Vermiculate.number(p.x)) \(Vermiculate.number(p.y))" }
         // Un tracé par forme : un seul tracé pour toute la page est trop lourd à retoucher.
         var paths = ""
-        for piece in pieces {
+        for piece in exportPieces() {
             paths += "<path d=\""
             for shape in piece {
                 paths += "M\(pair(shape.start))"
