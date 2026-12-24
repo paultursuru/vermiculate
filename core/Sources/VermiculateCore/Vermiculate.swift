@@ -40,6 +40,8 @@ public enum VermiculateSegment: Sendable {
 public struct VermiculateShape: Sendable {
     public let start: CGPoint
     public let segments: [VermiculateSegment]
+    /// Un trou de la dernière forme pleine qui le précède dans la liste.
+    var isHole = false
 
     func offset(by d: Double) -> VermiculateShape {
         if d == 0 { return self }
@@ -49,7 +51,7 @@ public struct VermiculateShape: Sendable {
             case .line(let end): return .line(moved(end))
             case .curve(let c1, let c2, let end): return .curve(moved(c1), moved(c2), moved(end))
             }
-        })
+        }, isHole: isHole)
     }
 }
 
@@ -59,28 +61,39 @@ public struct VermiculateResult: Sendable {
     public let height: Double
     /// Les formes vont de -bleed à width + bleed.
     public let bleed: Double
-    /// Formes fermées, à remplir en règle pair-impair.
+    /// Contours fermés, à remplir en règle pair-impair : chaque forme pleine, suivie de ses trous.
     public let shapes: [VermiculateShape]
     public let pointCount: Int
     /// Espacement mesuré sur le motif, en mm.
     public let measuredSpacing: Double
     public var shapeCount: Int { shapes.count }
 
+    /// Les formes séparées les unes des autres, chacune avec ses trous.
+    var pieces: [ArraySlice<VermiculateShape>] {
+        let starts = shapes.indices.filter { $0 == 0 || !shapes[$0].isHole } + [shapes.count]
+        return zip(starts, starts.dropFirst()).map { shapes[$0..<$1] }
+    }
+
     public var svg: String { svg(whiteBackground: false) }
 
     /// `recipe` est glissée dans un commentaire, pour retrouver la graine depuis le fichier.
     public func svg(whiteBackground: Bool, recipe: VermiculateRecipe? = nil) -> String {
         func pair(_ p: CGPoint) -> String { "\(Vermiculate.number(p.x)) \(Vermiculate.number(p.y))" }
-        var path = ""
-        for shape in shapes {
-            path += "M\(pair(shape.start))"
-            for segment in shape.segments {
-                switch segment {
-                case .line(let end): path += "L\(pair(end))"
-                case .curve(let c1, let c2, let end): path += "C\(pair(c1)) \(pair(c2)) \(pair(end))"
+        // Un tracé par forme : un seul tracé pour toute la page est trop lourd à retoucher.
+        var paths = ""
+        for piece in pieces {
+            paths += "<path d=\""
+            for shape in piece {
+                paths += "M\(pair(shape.start))"
+                for segment in shape.segments {
+                    switch segment {
+                    case .line(let end): paths += "L\(pair(end))"
+                    case .curve(let c1, let c2, let end): paths += "C\(pair(c1)) \(pair(c2)) \(pair(end))"
+                    }
                 }
+                paths += "Z"
             }
-            path += "Z"
+            paths += "\"/>\n"
         }
         let w = Vermiculate.number(width), h = Vermiculate.number(height)
         let background = whiteBackground
@@ -90,7 +103,8 @@ public struct VermiculateResult: Sendable {
         return """
         <?xml version="1.0" encoding="UTF-8"?>
         \(comment)<svg xmlns="http://www.w3.org/2000/svg" width="\(w)mm" height="\(h)mm" viewBox="0 0 \(w) \(h)">
-        \(background)<path fill="#000" fill-rule="evenodd" d="\(path)"/>
+        \(background)<g id="Vermiculate" fill="#000" fill-rule="evenodd">
+        \(paths)</g>
         </svg>
 
         """
@@ -275,15 +289,17 @@ public enum Vermiculate {
             }
             return Point(x: -dy, y: dx)
         }
-        var shapes = [VermiculateShape]()
+        // Les contours gardés, rangés sous l'indice de leur forme pleine.
+        var pieces = [Int: [VermiculateShape]]()
         var points = 0
-        for loop in contourLoops(page) {
+        let loops = contourLoops(page)
+        for (index, loop) in loops.enumerated() {
             // Dans une tuile, les écarts d'arrondi sont calés sur le bord, pour un raccord exact.
             let snap = settings.tileable ? 1e-6 : 0
             func onPage(_ value: Double, _ length: Double) -> Double {
                 value >= length - snap ? length : value <= snap ? 0 : value
             }
-            let inMillimetres = loop.map { point in
+            let inMillimetres = loop.points.map { point in
                 if let axes = pattern.axes {
                     return Point(x: axes.x.position(point.x - 1), y: axes.y.position(point.y - 1))
                 }
@@ -295,11 +311,13 @@ public enum Vermiculate {
             if !cut && abs(signedArea(inMillimetres)) < minimumArea { continue }
             let reduced = simplified(inMillimetres, tolerance: min(settings.spacing * 0.012, 0.1))
             if reduced.count < 3 { continue }
-            let shape = bezierShape(reduced, width: w, height: h, borderTangent: settings.tileable ? tangent : nil)
-            shapes.append(shape.offset(by: -bleed))
+            var shape = bezierShape(reduced, width: w, height: h, borderTangent: settings.tileable ? tangent : nil)
+            shape.isHole = loop.owner != nil
+            pieces[loop.owner ?? index, default: []].append(shape.offset(by: -bleed))
             points += reduced.count
         }
 
+        let shapes = loops.indices.flatMap { pieces[$0] ?? [] }
         return VermiculateResult(width: settings.width, height: settings.height, bleed: bleed, shapes: shapes, pointCount: points, measuredSpacing: measured)
     }
 
