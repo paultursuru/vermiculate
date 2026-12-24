@@ -133,7 +133,7 @@ Les traits de coupe agrandissent la page du PDF de 9 mm de chaque côté du fond
 
 **Copier le motif** (`⌘C`) place un PDF vectoriel dans le presse-papiers, à la taille du motif et sans traits de coupe, quel que soit le format choisi. Dans un champ de texte, `⌘C` copie le texte, comme d’habitude.
 
-Glisser l’aperçu vers une autre application y dépose un fichier au format choisi (SVG, PDF ou PNG), avec les mêmes options que l’enregistrement. Le motif entier est déposé, même depuis l’aperçu détaillé.
+Glisser l’aperçu vers une autre application y dépose un fichier au format choisi (SVG, PDF ou PNG), avec les mêmes options que l’enregistrement. Le motif entier est déposé, même depuis l’aperçu détaillé. Illustrator ouvre un SVG déposé dans un nouveau document : pour placer le motif dans le document ouvert, choisir PDF ou utiliser `⌘C`.
 
 InDesign garde un lien vers le fichier déposé. Vermiculate conserve ces fichiers 30 jours dans `~/Library/Caches/com.paultursuru.vermiculate` : pour une maquette à garder, incorporer le lien ou utiliser **Enregistrer**.
 

@@ -415,7 +415,8 @@ struct ContentView: View {
                         PatternDragArea(export: { model.currentExport }, canCopy: { model.recipe != nil }, copy: { model.copyPattern() },
                                         dropped: { model.remember() }, thumbnail: preview.page)
                     }
-                    .help("Glisse le motif vers Illustrator, InDesign ou le Finder, au format choisi")
+                    .help("Glisse le motif vers Illustrator, InDesign ou le Finder, au format choisi."
+                          + (model.format == .svg ? " Illustrator ouvre un SVG à part : choisis PDF pour le poser dans ton document." : ""))
                     .border(.gray.opacity(0.4))
             }
             if model.isWorking {
