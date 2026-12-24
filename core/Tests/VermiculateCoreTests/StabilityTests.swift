@@ -73,7 +73,7 @@ final class StabilityTests: XCTestCase {
 
     func testBlackAndSpacingStayCloseToTheRequest() {
         let pattern = Vermiculate.simulate(VermiculateSettings(width: 148, height: 148, spacing: 6, seed: 3))
-        for black in [0.35, 0.42, 0.5, 0.65] {
+        for black in [0.2, 0.25, 0.35, 0.42, 0.5, 0.65, 0.8] {
             let result = Vermiculate.render(pattern, black: black)
             let drawn = pixels(result, width: 148, height: 148, scale: 4)
             XCTAssertEqual(Double(drawn.filter { $0 }.count) / Double(drawn.count), black, accuracy: 0.02)

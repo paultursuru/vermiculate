@@ -1,4 +1,5 @@
 import Foundation
+import VermiculateCore
 
 /// Un style : les réglages qui définissent l'allure d'un motif, sans le code du motif.
 struct Preset: Codable, Identifiable, Equatable, Sendable {
@@ -14,6 +15,8 @@ struct Preset: Codable, Identifiable, Equatable, Sendable {
     var paper: String?
     /// Fond perdu en mm ; absent, il est conservé.
     var bleed: String?
+    /// Dégradé d'épaisseur à partir de `black` ; absent, l'épaisseur est uniforme.
+    var gradient: ThicknessGradient?
 
     var id: String { name }
 
