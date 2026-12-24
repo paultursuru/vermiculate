@@ -1,8 +1,32 @@
 import CoreGraphics
 import Foundation
 
+/// Mesures des traits de coupe, en mm.
+enum CropMarks {
+    /// Écart avec le fond perdu, pour ne jamais imprimer dans la page.
+    static let gap = 2.0
+    static let length = 5.0
+    /// Espace ajouté tout autour du fond perdu.
+    static let margin = gap + length + 2
+
+    /// Les huit traits, en mm depuis le coin haut gauche de la page finale.
+    static func lines(width: Double, height: Double, bleed: Double) -> [(CGPoint, CGPoint)] {
+        let near = bleed + gap, far = near + length
+        var lines = [(CGPoint, CGPoint)]()
+        for x in [0, width] {
+            lines.append((CGPoint(x: x, y: -far), CGPoint(x: x, y: -near)))
+            lines.append((CGPoint(x: x, y: height + near), CGPoint(x: x, y: height + far)))
+        }
+        for y in [0, height] {
+            lines.append((CGPoint(x: -far, y: y), CGPoint(x: -near, y: y)))
+            lines.append((CGPoint(x: width + near, y: y), CGPoint(x: width + far, y: y)))
+        }
+        return lines
+    }
+}
+
 extension VermiculateResult {
-    /// PDF vectoriel, avec les cadres de coupe et de fond perdu. L'encre vient de la recette, noir sans elle.
+    /// PDF vectoriel, avec les cadres de coupe et de fond perdu. L'encre et les traits de coupe viennent de la recette.
     public func pdfData(whiteBackground: Bool, recipe: VermiculateRecipe? = nil) -> Data? {
         Self.pdfData(pages: [(self, recipe)], whiteBackground: whiteBackground)
     }
@@ -28,17 +52,21 @@ extension VermiculateResult {
     private func addPage(to file: inout PDFFile, parent: Int, whiteBackground: Bool, recipe: VermiculateRecipe?) -> Int {
         let n = PDFFile.number, points = 72 / 25.4
         let ink = recipe?.ink
-        let media = CGRect(x: 0, y: 0, width: (width + 2 * bleed) * points, height: (height + 2 * bleed) * points)
-        let trim = media.insetBy(dx: bleed * points, dy: bleed * points)
+        let cropMarks = recipe?.cropMarks ?? false
+        let around = bleed + (cropMarks ? CropMarks.margin : 0)
+        let media = CGRect(x: 0, y: 0, width: (width + 2 * around) * points, height: (height + 2 * around) * points)
+        let trim = media.insetBy(dx: around * points, dy: around * points)
+        let bled = trim.insetBy(dx: -bleed * points, dy: -bleed * points)
 
         var content = ""
         if whiteBackground {
             // En ton direct, le blanc est l'absence de cette encre : aucune autre n'apparaît dans le fichier.
             content += ink == nil ? "1 g\n" : "/Encre cs 0 scn\n"
-            content += "\(n(media.minX)) \(n(media.minY)) \(n(media.width)) \(n(media.height)) re f\n"
+            content += "\(n(bled.minX)) \(n(bled.minY)) \(n(bled.width)) \(n(bled.height)) re f\n"
         }
         // Le motif est en mm depuis le haut à gauche, le PDF en points depuis le bas à gauche.
-        content += "q\n\(String(format: "%.8f", locale: nil, points)) 0 0 \(String(format: "%.8f", locale: nil, -points)) \(n(trim.minX)) \(n(trim.maxY)) cm\n"
+        let toMillimetres = "\(String(format: "%.8f", locale: nil, points)) 0 0 \(String(format: "%.8f", locale: nil, -points)) \(n(trim.minX)) \(n(trim.maxY)) cm\n"
+        content += "q\n" + toMillimetres
         content += ink == nil ? "0 g\n" : "/Encre cs 1 scn\n"
         if ink?.overprint == true { content += "/Surimpression gs\n" }
         func pair(_ p: CGPoint) -> String { "\(n(p.x)) \(n(p.y))" }
@@ -53,15 +81,25 @@ extension VermiculateResult {
             content += "h\n"
         }
         content += shapes.isEmpty ? "Q\n" : "f*\nQ\n"
+        if cropMarks {
+            // En ton direct, les traits sont sur toutes les plaques, pour les caler ; sinon en noir seul.
+            content += "q\n" + toMillimetres + (ink == nil ? "0 G\n" : "/Reperes CS 1 SCN\n") + "\(n(0.25 / points)) w\n"
+            for (start, end) in CropMarks.lines(width: width, height: height, bleed: bleed) {
+                content += "\(pair(start)) m \(pair(end)) l S\n"
+            }
+            content += "Q\n"
+        }
 
         var resources = ""
         if let ink {
-            resources += "/ColorSpace << /Encre \(Self.separation(PDFFile.name(ink.name), cmyk: ink.cmyk)) >>"
+            resources += "/ColorSpace << /Encre \(Self.separation(PDFFile.name(ink.name), cmyk: ink.cmyk))"
+            if cropMarks { resources += " /Reperes \(Self.separation("/All", cmyk: [1, 1, 1, 1]))" }
+            resources += " >>"
             if ink.overprint { resources += " /ExtGState << /Surimpression << /Type /ExtGState /OP true /op true /OPM 1 >> >>" }
         }
         func box(_ rect: CGRect) -> String { "[\(n(rect.minX)) \(n(rect.minY)) \(n(rect.maxX)) \(n(rect.maxY))]" }
         let stream = file.add(stream: Data(content.utf8))
-        return file.add("<< /Type /Page /Parent \(parent) 0 R /MediaBox \(box(media)) /BleedBox \(box(media)) "
+        return file.add("<< /Type /Page /Parent \(parent) 0 R /MediaBox \(box(media)) /BleedBox \(box(bled)) "
             + "/TrimBox \(box(trim)) /Resources << \(resources) >> /Contents \(stream) 0 R >>")
     }
 

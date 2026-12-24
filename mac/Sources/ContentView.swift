@@ -260,6 +260,8 @@ struct ContentView: View {
                 Text("Une tuile répétable n'a pas de fond perdu.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            toggle("Traits de coupe (PDF)", isOn: $model.cropMarks)
+                .help("Autour de la page, hors du fond perdu : la page du PDF est agrandie. Absents de l'aperçu.")
             toggle("Inverser noir et blanc", isOn: $model.inverted)
                 .onChange(of: model.inverted) { model.refresh() }
             toggle("Fond blanc dans le fichier", isOn: $model.whiteBackground)

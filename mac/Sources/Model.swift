@@ -66,6 +66,7 @@ final class Model: ObservableObject {
     @Published var inkOverprint = stored("inkOverprint", false) {
         didSet { defaults.set(inkOverprint, forKey: "inkOverprint") }
     }
+    @Published var cropMarks = stored("cropMarks", false) { didSet { defaults.set(cropMarks, forKey: "cropMarks") } }
     @Published var showRepeat = false { didSet { refresh() } }
     @Published private(set) var personalFormats: [CustomFormat] = {
         guard let data = defaults.data(forKey: "personalFormats") else { return [] }
@@ -344,7 +345,7 @@ final class Model: ObservableObject {
     /// Les réglages qui, avec le code du motif, redessinent le même motif.
     var recipe: VermiculateRecipe? {
         guard ink?.problem == nil else { return nil }
-        return settings.map { VermiculateRecipe(settings: $0, inverted: inverted, ink: ink) }
+        return settings.map { VermiculateRecipe(settings: $0, inverted: inverted, ink: ink, cropMarks: cropMarks) }
     }
 
     func copyCode() {
@@ -430,6 +431,7 @@ final class Model: ObservableObject {
         tileable = recipe.tileable
         inverted = recipe.inverted
         bleed = text(recipe.bleed)
+        cropMarks = recipe.cropMarks
         spotInk = recipe.ink != nil
         if let ink = recipe.ink {
             inkName = ink.name
