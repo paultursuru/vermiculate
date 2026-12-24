@@ -120,6 +120,19 @@ struct ContentView: View {
                 toggle("Voir la répétition 2 × 2", isOn: $model.showRepeat)
             }
 
+            Picker("Fichier", selection: $model.format) {
+                ForEach(FileFormat.allCases) { Text($0.rawValue.uppercased()).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            if model.format == .png {
+                Picker("Résolution", selection: $model.dpi) {
+                    Text("150 dpi").tag(150)
+                    Text("300 dpi").tag(300)
+                }
+                .pickerStyle(.segmented)
+            }
+            ink
+
             DisclosureGroup("Réglages avancés", isExpanded: $showAdvanced) {
                 advanced.padding(.top, 8)
             }
@@ -240,18 +253,6 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 12) {
             seed
             Divider()
-            Picker("Fichier", selection: $model.format) {
-                ForEach(FileFormat.allCases) { Text($0.rawValue.uppercased()).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            if model.format == .png {
-                Picker("Résolution", selection: $model.dpi) {
-                    Text("150 dpi").tag(150)
-                    Text("300 dpi").tag(300)
-                }
-                .pickerStyle(.segmented)
-            }
-            ink
             Grid(alignment: .leading) {
                 dimension("Fond perdu", text: $model.bleed)
             }
@@ -266,7 +267,48 @@ struct ContentView: View {
                 .onChange(of: model.inverted) { model.refresh() }
             toggle("Fond blanc dans le fichier", isOn: $model.whiteBackground)
             toggle("Écrire aussi un fichier réglages (.json) à côté", isOn: $model.writeRecipeFile)
+            Divider()
+            thinness
         }
+    }
+
+    private var thinness: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Signaler les épaisseurs sous :")
+            Grid(alignment: .leading, verticalSpacing: 8) {
+                dimension("Trait noir", text: $model.minimumBlack)
+                dimension("Blanc", text: $model.minimumWhite)
+            }
+            if let warning = model.thinWarning {
+                Text(warning.text).font(.callout).foregroundStyle(warning.isProblem ? Color.orange : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Vide : pas de vérification. Demande la valeur à ton imprimeur.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// Un cercle autour de chaque zone trop fine : rouge pour le noir, bleu pour le blanc.
+    /// Sa taille est fixe à l'écran, car la zone elle-même fait souvent moins d'un pixel.
+    private func thinMarks(_ preview: Preview) -> some View {
+        Canvas { context, size in
+            let area = showDetail ? preview.detailArea : preview.pageArea
+            let scale = size.width / area.width
+            let copies = preview.tile == nil ? 1 : 2
+            for spot in model.thinSpots {
+                for n in 0..<copies * copies {
+                    let x = spot.position.x + Double(n % copies) * (preview.tile?.width ?? 0)
+                    let y = spot.position.y + Double(n / copies) * (preview.tile?.height ?? 0)
+                    let center = CGPoint(x: (x - area.minX) * scale, y: (y - area.minY) * scale)
+                    let circle = Path(ellipseIn: CGRect(x: center.x - 6, y: center.y - 6, width: 12, height: 12))
+                    context.stroke(circle, with: .color(.white), lineWidth: 4)
+                    context.stroke(circle, with: .color(spot.isBlack ? .red : .blue), lineWidth: 2)
+                }
+            }
+        }
+        .allowsHitTesting(false)
     }
 
     private var ink: some View {
@@ -291,7 +333,7 @@ struct ContentView: View {
                 toggle("Surimpression", isOn: $model.inkOverprint)
                     .help("L'encre s'ajoute à ce qu'elle recouvre au lieu de le remplacer")
                 Text(model.format == .pdf
-                     ? "Le PDF contient une seule encre, à ce nom."
+                     ? "Le PDF contient une seule encre à ce nom."
                      : "Le ton direct n'existe que dans le PDF : choisis ce format pour l'impression. Ici, le motif sera noir.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -360,6 +402,7 @@ struct ContentView: View {
                             color(ink).blendMode(.screen).allowsHitTesting(false)
                         }
                     }
+                    .overlay { thinMarks(preview) }
                     .border(.gray.opacity(0.4))
             }
             if model.isWorking {
