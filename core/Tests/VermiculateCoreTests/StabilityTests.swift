@@ -94,7 +94,7 @@ final class StabilityTests: XCTestCase {
                        "3c8533e69a32dbdd")
         XCTAssertEqual(fingerprint(.init(width: 51.3, height: 47.7, spacing: 4.5, black: 0.4, seed: .max, bleed: 3)), "5153bed8140872d9")
         XCTAssertEqual(fingerprint(.init(width: 60, height: 40, spacing: 6, black: 0.5, seed: 1, tileable: true)),
-                       "37212a2868808e1")
+                       "b68d8a38a04248d0")
     }
 }
 
@@ -104,7 +104,7 @@ final class VersionTests: XCTestCase {
             XCTAssertEqual($0 as? VermiculateError, .unknownVersion(99))
         }
         let recipe = VermiculateRecipe(width: 100, height: 100, spacing: 6, black: 0.5, seed: 42)
-        XCTAssertTrue(recipe.json(pretty: false).contains(#""version":2"#))
+        XCTAssertTrue(recipe.json(pretty: false).contains(#""version":3"#))
         XCTAssertEqual(try VermiculateRecipe(json: recipe.json()), recipe)
     }
 }
