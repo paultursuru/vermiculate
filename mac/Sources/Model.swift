@@ -372,12 +372,12 @@ final class Model: ObservableObject {
         let lines = [(true, limits.black, "noir"), (false, limits.white, "blanc")].compactMap { isBlack, limit, name -> String? in
             let spots = thinSpots.filter { $0.isBlack == isBlack }
             guard let thinnest = spots.first else { return nil }
-            func millimetres(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...2))) + " mm" }
-            let least = thinnest.width < 0.01 ? "moins de 0,01 mm" : millimetres(thinnest.width)
+            func millimetres(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...2))) + "\u{A0}mm" }
+            let least = thinnest.width < 0.01 ? "moins de 0,01\u{A0}mm" : millimetres(thinnest.width)
             return "\(spots.count) zone\(spots.count > 1 ? "s" : "") en \(name) sous \(millimetres(limit)), la plus fine : \(least)."
         }
         if lines.isEmpty { return ("Rien de plus fin dans la page.", false) }
-        return (lines.joined(separator: "\n") + "\nL'export reste possible.", true)
+        return (lines.joined(separator: "\n") + " L'export reste possible.", true)
     }
 
     /// Le ton direct choisi, absent si le motif est en noir.

@@ -120,6 +120,19 @@ struct ContentView: View {
                 toggle("Voir la répétition 2 × 2", isOn: $model.showRepeat)
             }
 
+            Picker("Fichier", selection: $model.format) {
+                ForEach(FileFormat.allCases) { Text($0.rawValue.uppercased()).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            if model.format == .png {
+                Picker("Résolution", selection: $model.dpi) {
+                    Text("150 dpi").tag(150)
+                    Text("300 dpi").tag(300)
+                }
+                .pickerStyle(.segmented)
+            }
+            ink
+
             DisclosureGroup("Réglages avancés", isExpanded: $showAdvanced) {
                 advanced.padding(.top, 8)
             }
@@ -240,18 +253,6 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 12) {
             seed
             Divider()
-            Picker("Fichier", selection: $model.format) {
-                ForEach(FileFormat.allCases) { Text($0.rawValue.uppercased()).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            if model.format == .png {
-                Picker("Résolution", selection: $model.dpi) {
-                    Text("150 dpi").tag(150)
-                    Text("300 dpi").tag(300)
-                }
-                .pickerStyle(.segmented)
-            }
-            ink
             Grid(alignment: .leading) {
                 dimension("Fond perdu", text: $model.bleed)
             }
@@ -260,13 +261,14 @@ struct ContentView: View {
                 Text("Une tuile répétable n'a pas de fond perdu.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            thinness
             toggle("Traits de coupe (PDF)", isOn: $model.cropMarks)
                 .help("Autour de la page, hors du fond perdu : la page du PDF est agrandie. Absents de l'aperçu.")
             toggle("Inverser noir et blanc", isOn: $model.inverted)
                 .onChange(of: model.inverted) { model.refresh() }
             toggle("Fond blanc dans le fichier", isOn: $model.whiteBackground)
             toggle("Écrire aussi un fichier réglages (.json) à côté", isOn: $model.writeRecipeFile)
+            Divider()
+            thinness
         }
     }
 
@@ -331,7 +333,7 @@ struct ContentView: View {
                 toggle("Surimpression", isOn: $model.inkOverprint)
                     .help("L'encre s'ajoute à ce qu'elle recouvre au lieu de le remplacer")
                 Text(model.format == .pdf
-                     ? "Le PDF contient une seule encre, à ce nom."
+                     ? "Le PDF contient une seule encre à ce nom."
                      : "Le ton direct n'existe que dans le PDF : choisis ce format pour l'impression. Ici, le motif sera noir.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
