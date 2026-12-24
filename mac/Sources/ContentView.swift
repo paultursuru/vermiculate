@@ -255,6 +255,10 @@ struct ContentView: View {
                 dimension("Fond perdu", text: $model.bleed)
             }
             .disabled(model.tileable)
+            if model.tileable {
+                Text("Une tuile répétable n'a pas de fond perdu.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             toggle("Inverser noir et blanc", isOn: $model.inverted)
                 .onChange(of: model.inverted) { model.refresh() }
             toggle("Fond blanc dans le fichier", isOn: $model.whiteBackground)
