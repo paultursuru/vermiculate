@@ -368,6 +368,14 @@ struct ContentView: View {
             }
             .disabled(model.recipe == nil)
             .help("Plusieurs motifs liés au motif actuel")
+            Button {
+                model.copyPattern()
+            } label: {
+                Label(model.justCopied ? "Motif copié" : "Copier le motif",
+                      systemImage: model.justCopied ? "checkmark" : "doc.on.doc").frame(maxWidth: .infinity)
+            }
+            .disabled(model.recipe == nil)
+            .help("Copie le motif en PDF, à coller dans Illustrator ou InDesign (⌘C)")
             HStack {
                 Button {
                     model.random()
@@ -403,6 +411,12 @@ struct ContentView: View {
                         }
                     }
                     .overlay { thinMarks(preview) }
+                    .overlay {
+                        PatternDragArea(export: { model.currentExport }, canCopy: { model.recipe != nil }, copy: { model.copyPattern() },
+                                        dropped: { model.remember() }, thumbnail: preview.page)
+                    }
+                    .help("Glisse le motif vers Illustrator, InDesign ou le Finder, au format choisi."
+                          + (model.format == .svg ? " Illustrator ouvre un SVG à part : choisis PDF pour le poser dans ton document." : ""))
                     .border(.gray.opacity(0.4))
             }
             if model.isWorking {

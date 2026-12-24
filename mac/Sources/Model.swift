@@ -108,8 +108,11 @@ final class Model: ObservableObject {
     @Published private(set) var seed = UInt64.random(in: .min ... .max)
     /// Texte du champ du code du motif, validé à la sortie du champ.
     @Published var seedText = ""
+    /// Vrai un instant après une copie, pour le dire sur le bouton.
+    @Published private(set) var justCopied = false
     init() {
         seedText = String(seed)
+        Task.detached(priority: .background) { DraggedFiles.removeOld() }
     }
 
     private var pattern: VermiculatePattern?
@@ -529,6 +532,37 @@ final class Model: ObservableObject {
             remember()
         } catch {
             message = "Impossible d'écrire le fichier : \(error.localizedDescription)"
+        }
+    }
+
+    /// Le motif affiché, absent s'il ne correspond pas encore aux réglages ou si l'export est refusé.
+    var currentExport: PatternExport? {
+        guard !isWorking, message == nil, let recipe, var wanted = settings, let result else { return nil }
+        wanted.black = 0.5
+        guard pattern?.settings == wanted, rendered?.black == black, rendered?.inverted == inverted,
+              Exporter.problem(with: result, options: exportOptions) == nil else { return nil }
+        return PatternExport(result: result, recipe: recipe, options: exportOptions)
+    }
+
+    /// Place le motif en PDF dans le presse-papiers.
+    func copyPattern() {
+        Task {
+            await update()
+            guard message == nil, let recipe, let result else { return }
+            let export = PatternExport(result: result, recipe: recipe, options: exportOptions)
+            isWorking = true
+            let data = await Task.detached(priority: .userInitiated) { export.pdfForClipboard() }.value
+            isWorking = false
+            guard let data else {
+                message = "Impossible de copier le motif."
+                return
+            }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setData(data, forType: .pdf)
+            remember()
+            justCopied = true
+            try? await Task.sleep(for: .seconds(2))
+            justCopied = false
         }
     }
 
