@@ -165,7 +165,6 @@ mac/
 ├── project.yml                définition XcodeGen
 └── make-icon.sh               génération de l’icône
 docs/capture.png               capture présentée dans ce README
-docs/ideas.md                  pistes d’évolution
 Makefile                       commandes de build, d’installation et de distribution
 ```
 
