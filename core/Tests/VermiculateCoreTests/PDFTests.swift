@@ -95,6 +95,56 @@ final class PDFTests: XCTestCase {
         XCTAssertLessThan(Double(different) / Double(width * height), 0.002)
     }
 
+    func testCropMarksStayOutsideTheBleedAndKeepTheBoxes() throws {
+        let points = 72 / 25.4
+        for bleed in [0.0, 3] {
+            for ink in [nil, SpotInk(name: "Vernis", color: "#0000FF")] {
+                var recipe = recipe(ink)
+                recipe.bleed = bleed
+                recipe.cropMarks = true
+                let page = try XCTUnwrap(document(recipe, white: true).page(at: 1))
+                let media = page.getBoxRect(.mediaBox), bled = page.getBoxRect(.bleedBox), trim = page.getBoxRect(.trimBox)
+                XCTAssertEqual(trim.width, 40 * points, accuracy: 0.001)
+                XCTAssertEqual(trim.height, 30 * points, accuracy: 0.001)
+                XCTAssertEqual(bled.width, (40 + 2 * bleed) * points, accuracy: 0.001)
+                XCTAssertEqual(trim.minX - bled.minX, bleed * points, accuracy: 0.001)
+                XCTAssertEqual(bled.minX, CropMarks.margin * points, accuracy: 0.001)
+                XCTAssertEqual(media.midX, trim.midX, accuracy: 0.001)
+
+                // Hors du fond perdu, l'encre n'apparaît que dans le prolongement des bords de coupe.
+                let scale = 4.0
+                let (pixels, width, height) = rendered(page, scale: scale)
+                var marked = 0
+                for y in 0..<height {
+                    for x in 0..<width where pixels[(y * width + x) * 4] < 200 {
+                        let p = CGPoint(x: (Double(x) + 0.5) / scale, y: (Double(height - y) - 0.5) / scale)
+                        if bled.insetBy(dx: -1, dy: -1).contains(p) { continue }
+                        marked += 1
+                        let distance = [abs(p.x - trim.minX), abs(p.x - trim.maxX), abs(p.y - trim.minY), abs(p.y - trim.maxY)].min()!
+                        XCTAssertLessThan(distance, 0.5)
+                    }
+                }
+                XCTAssertGreaterThan(marked, 8 * 10)
+                XCTAssertEqual(try content(page).contains("/Reperes CS"), ink != nil)
+            }
+        }
+    }
+
+    func testCropMarksInAMultiPagePDFAndTheRecipe() throws {
+        var recipe = recipe()
+        XCTAssertFalse(recipe.cropMarks)
+        recipe.cropMarks = true
+        XCTAssertEqual(try VermiculateRecipe(json: recipe.json()), recipe)
+        let result = Vermiculate.generate(recipe.settings)
+        let data = try XCTUnwrap(VermiculateResult.pdfData(pages: [(result, recipe), (result, recipe)], whiteBackground: false))
+        let document = try XCTUnwrap(CGPDFDocument(CGDataProvider(data: data as CFData)!))
+        for number in 1...2 {
+            let page = try XCTUnwrap(document.page(at: number))
+            XCTAssertEqual(try content(page).components(separatedBy: " l S").count - 1, 8)
+            XCTAssertGreaterThan(page.getBoxRect(.mediaBox).width, page.getBoxRect(.bleedBox).width)
+        }
+    }
+
     func testInkNames() {
         for name in ["", "  ", "All", "none", "Black", "a\nb", String(repeating: "é", count: 60)] {
             XCTAssertNotNil(SpotInk(name: name, color: "#000000").problem, name)

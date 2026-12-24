@@ -26,9 +26,12 @@ public struct VermiculateRecipe: Codable, Equatable, Sendable {
     public var inverted: Bool
     /// Ton direct du PDF ; absent, le motif est en noir. Ne change pas le dessin.
     public var ink: SpotInk?
+    /// Traits de coupe autour de la page du PDF.
+    public var cropMarks: Bool
 
     public init(width: Double, height: Double, spacing: Double, black: Double, seed: UInt64,
-                bleed: Double = 0, tileable: Bool = false, inverted: Bool = false, ink: SpotInk? = nil) {
+                bleed: Double = 0, tileable: Bool = false, inverted: Bool = false, ink: SpotInk? = nil,
+                cropMarks: Bool = false) {
         self.width = width
         self.height = height
         self.spacing = spacing
@@ -38,15 +41,17 @@ public struct VermiculateRecipe: Codable, Equatable, Sendable {
         self.tileable = tileable
         self.inverted = inverted
         self.ink = ink
+        self.cropMarks = cropMarks
     }
 
-    public init(settings: VermiculateSettings, inverted: Bool = false, ink: SpotInk? = nil) {
+    public init(settings: VermiculateSettings, inverted: Bool = false, ink: SpotInk? = nil,
+                cropMarks: Bool = false) {
         // Les curseurs laissent parfois des décimales parasites : on arrondit pour lire la recette.
         func rounded(_ value: Double) -> Double { (value * 10_000).rounded() / 10_000 }
         self.init(width: rounded(settings.width), height: rounded(settings.height),
                   spacing: rounded(settings.spacing), black: rounded(settings.black), seed: settings.seed,
                   bleed: settings.tileable ? 0 : rounded(settings.bleed), tileable: settings.tileable,
-                  inverted: inverted, ink: ink)
+                  inverted: inverted, ink: ink, cropMarks: cropMarks)
     }
 
     public var settings: VermiculateSettings {
@@ -57,7 +62,7 @@ public struct VermiculateRecipe: Codable, Equatable, Sendable {
     // MARK: Texte
 
     private enum Key: String, CodingKey {
-        case format, version, width, height, spacing, black, seed, bleed, tileable, inverted, ink
+        case format, version, width, height, spacing, black, seed, bleed, tileable, inverted, ink, cropMarks
     }
 
     /// La graine est écrite en texte : un entier de 64 bits dépasse ce que lisent la plupart des outils JSON.
@@ -74,6 +79,7 @@ public struct VermiculateRecipe: Codable, Equatable, Sendable {
         try container.encode(tileable, forKey: .tileable)
         try container.encode(inverted, forKey: .inverted)
         try container.encodeIfPresent(ink, forKey: .ink)
+        try container.encode(cropMarks, forKey: .cropMarks)
     }
 
     public init(from decoder: Decoder) throws {
@@ -98,7 +104,8 @@ public struct VermiculateRecipe: Codable, Equatable, Sendable {
                   bleed: try container.decodeIfPresent(Double.self, forKey: .bleed) ?? 0,
                   tileable: try container.decodeIfPresent(Bool.self, forKey: .tileable) ?? false,
                   inverted: try container.decodeIfPresent(Bool.self, forKey: .inverted) ?? false,
-                  ink: try container.decodeIfPresent(SpotInk.self, forKey: .ink))
+                  ink: try container.decodeIfPresent(SpotInk.self, forKey: .ink),
+                  cropMarks: try container.decodeIfPresent(Bool.self, forKey: .cropMarks) ?? false)
     }
 
     /// JSON lisible (`pretty`) ou sur une ligne, pour être glissé dans un fichier.
