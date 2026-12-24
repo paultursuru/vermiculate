@@ -28,6 +28,7 @@ Pour compiler l’application soi-même, voir [Installation depuis les sources](
 - historique des 100 derniers codes de motif et favoris (étoile), chacun rouvrable avec ses réglages ;
 - séries de variations autour du motif actuel (autres codes de motif, du clair au foncé, du serré au large, tuiles répétables), exportées d’un coup dans un dossier, un fichier par motif nommé avec ses dimensions, son espacement, son noir et son code complet ;
 - planche contact d’une série (PDF paginé ou PNG, avec les réglages sous chaque motif), sélection des motifs à exporter, et PDF multipage avec un motif par page à sa taille réelle ;
+- copie du motif avec `⌘C` et glisser depuis l’aperçu, vers Illustrator, InDesign ou le Finder ;
 - tirage aléatoire d’un nouveau motif avec `⌘R` et enregistrement avec `⌘S`.
 
 Le fond perdu prolonge le motif autour de la page, et agrandir la page en révèle davantage, à partir du centre : le dessin déjà visible ne change pas. Cela vaut à densité égale, et pas pour les tuiles répétables, dessinées à leurs dimensions exactes.
@@ -127,6 +128,14 @@ Dans le SVG et le PDF, chaque forme est un tracé séparé, avec ses trous ; dan
 Le ton direct n’existe que dans le PDF : c’est le format conseillé pour l’impression. Il s’applique aussi aux tuiles et aux séries exportées en PDF, et il est enregistré dans le fichier de réglages. Les préréglages ne le changent pas. Le SVG, le PNG et la planche contact restent en noir.
 
 Les traits de coupe agrandissent la page du PDF de 9 mm de chaque côté du fond perdu, sans changer les cadres de coupe et de fond perdu. Ils sont en noir seul, ou sur toutes les plaques (« All ») avec un ton direct. Comme l’encre, l’option vaut pour les tuiles et les séries, est enregistrée dans le fichier de réglages et n’est pas changée par les préréglages.
+
+### Copier ou glisser le motif
+
+**Copier le motif** (`⌘C`) place un PDF vectoriel dans le presse-papiers, à la taille du motif et sans traits de coupe, quel que soit le format choisi. Dans un champ de texte, `⌘C` copie le texte, comme d’habitude.
+
+Glisser l’aperçu vers une autre application y dépose un fichier au format choisi (SVG, PDF ou PNG), avec les mêmes options que l’enregistrement. Le motif entier est déposé, même depuis l’aperçu détaillé.
+
+InDesign garde un lien vers le fichier déposé. Vermiculate conserve ces fichiers 30 jours dans `~/Library/Caches/com.paultursuru.vermiculate` : pour une maquette à garder, incorporer le lien ou utiliser **Enregistrer**.
 
 ### Utiliser une tuile dans le nuancier d’Illustrator
 
