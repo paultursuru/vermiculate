@@ -5,6 +5,17 @@ import VermiculateCore
 struct Preview: Sendable {
     let page: NSImage
     let detail: NSImage
+    /// Ce que montre chaque image, en mm depuis le coin haut gauche de la page finale.
+    let pageArea: CGRect
+    let detailArea: CGRect
+    /// Dimensions d'une tuile si l'aperçu la répète.
+    let tile: CGSize?
+}
+
+/// Épaisseurs minimales à vérifier, en mm ; 0 pour ne pas vérifier.
+struct ThinLimits: Equatable, Sendable {
+    var black: Double
+    var white: Double
 }
 
 enum FileFormat: String, CaseIterable, Identifiable, Sendable {
@@ -67,6 +78,12 @@ final class Model: ObservableObject {
         didSet { defaults.set(inkOverprint, forKey: "inkOverprint") }
     }
     @Published var cropMarks = stored("cropMarks", false) { didSet { defaults.set(cropMarks, forKey: "cropMarks") } }
+    /// Épaisseurs minimales en mm ; vide, pas de vérification. Elles ne changent pas le motif : la recette les ignore.
+    @Published var minimumBlack = stored("minimumBlack", "") { didSet { defaults.set(minimumBlack, forKey: "minimumBlack") } }
+    @Published var minimumWhite = stored("minimumWhite", "") { didSet { defaults.set(minimumWhite, forKey: "minimumWhite") } }
+    /// Zones trop fines du motif affiché.
+    @Published private(set) var thinSpots: [ThinSpot] = []
+    @Published private(set) var checkedLimits: ThinLimits?
     @Published var showRepeat = false { didSet { refresh() } }
     @Published private(set) var personalFormats: [CustomFormat] = {
         guard let data = defaults.data(forKey: "personalFormats") else { return [] }
@@ -337,6 +354,32 @@ final class Model: ObservableObject {
         history.clearRecent()
     }
 
+    /// Les épaisseurs saisies, absentes si le texte est refusé.
+    private var thinLimits: ThinLimits? {
+        func limit(_ text: String) -> Double? {
+            let text = text.trimmingCharacters(in: .whitespaces)
+            guard !text.isEmpty else { return 0 }
+            return number(text).flatMap { (0...5).contains($0) ? $0 : nil }
+        }
+        guard let black = limit(minimumBlack), let white = limit(minimumWhite) else { return nil }
+        return ThinLimits(black: black, white: white)
+    }
+
+    /// Résultat de la vérification. Ce n'est pas `message`, qui bloque l'export.
+    var thinWarning: (text: String, isProblem: Bool)? {
+        guard let limits = thinLimits else { return ("Épaisseur minimale : 0 à 5 mm.", true) }
+        guard limits == checkedLimits, limits.black > 0 || limits.white > 0 else { return nil }
+        let lines = [(true, limits.black, "noir"), (false, limits.white, "blanc")].compactMap { isBlack, limit, name -> String? in
+            let spots = thinSpots.filter { $0.isBlack == isBlack }
+            guard let thinnest = spots.first else { return nil }
+            func millimetres(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...2))) + " mm" }
+            let least = thinnest.width < 0.01 ? "moins de 0,01 mm" : millimetres(thinnest.width)
+            return "\(spots.count) zone\(spots.count > 1 ? "s" : "") en \(name) sous \(millimetres(limit)), la plus fine : \(least)."
+        }
+        if lines.isEmpty { return ("Rien de plus fin dans la page.", false) }
+        return (lines.joined(separator: "\n") + "\nL'export reste possible.", true)
+    }
+
     /// Le ton direct choisi, absent si le motif est en noir.
     var ink: SpotInk? {
         spotInk ? SpotInk(name: inkName, color: inkColor, overprint: inkOverprint) : nil
@@ -514,7 +557,10 @@ final class Model: ObservableObject {
         wanted.black = 0.5 // l'épaisseur ne fait pas partie du dessin
         let target = Rendered(black: black, inverted: inverted, repeated: tileable && showRepeat)
         let reusable = pattern?.settings == wanted ? pattern : nil
-        if reusable != nil && target == rendered { return }
+        if reusable != nil && target == rendered {
+            await checkThinness()
+            return
+        }
 
         isWorking = true
         defer { isWorking = false }
@@ -523,24 +569,48 @@ final class Model: ObservableObject {
             let pattern = reusable ?? Vermiculate.simulate(drawing)
             let result = Vermiculate.render(pattern, black: target.black, inverted: target.inverted)
             return (pattern, result, Preview(page: draw(result, detail: false, repeated: target.repeated),
-                                             detail: draw(result, detail: true, repeated: target.repeated)))
+                                             detail: draw(result, detail: true, repeated: target.repeated),
+                                             pageArea: drawnArea(result, detail: false, repeated: target.repeated),
+                                             detailArea: drawnArea(result, detail: true, repeated: target.repeated),
+                                             tile: target.repeated ? CGSize(width: result.width, height: result.height) : nil))
         }.value
         pattern = newPattern
         result = newResult
         preview = newPreview
         rendered = target
+        checkedLimits = nil
+        thinSpots = []
+        await checkThinness()
     }
+
+    /// Mesure le motif affiché, si les épaisseurs saisies ne l'ont pas déjà été.
+    private func checkThinness() async {
+        guard let result, let limits = thinLimits, limits != checkedLimits else { return }
+        isWorking = true
+        defer { isWorking = false }
+        let tileable = tileable
+        thinSpots = await Task.detached(priority: .userInitiated) {
+            result.thinSpots(black: limits.black, white: limits.white, tileable: tileable)
+        }.value
+        checkedLimits = limits
+    }
+}
+
+/// La partie du motif visible dans un aperçu, en mm : la page débord compris, ou un carré de 100 mm au centre.
+func drawnArea(_ result: VermiculateResult, detail: Bool, repeated: Bool) -> CGRect {
+    let copies = repeated ? 2.0 : 1
+    let page = CGRect(x: -result.bleed, y: -result.bleed,
+                      width: (result.width + 2 * result.bleed) * copies,
+                      height: (result.height + 2 * result.bleed) * copies)
+    let side = min(100, page.width, page.height)
+    return detail ? CGRect(x: page.midX - side / 2, y: page.midY - side / 2, width: side, height: side) : page
 }
 
 /// Image d'aperçu : la page (débord compris), ou un carré de 100 mm au centre.
 /// `repeated` assemble 2 × 2 tuiles pour montrer le raccord ; `pixels` est le grand côté de l'image.
 func draw(_ result: VermiculateResult, detail: Bool, repeated: Bool, pixels: Double = 1400) -> NSImage {
     let copies = repeated ? 2 : 1
-    let page = CGRect(x: -result.bleed, y: -result.bleed,
-                      width: (result.width + 2 * result.bleed) * Double(copies),
-                      height: (result.height + 2 * result.bleed) * Double(copies))
-    let side = min(100, page.width, page.height)
-    let area = detail ? CGRect(x: page.midX - side / 2, y: page.midY - side / 2, width: side, height: side) : page
+    let area = drawnArea(result, detail: detail, repeated: repeated)
     let scale = pixels / max(area.width, area.height)
 
     let size = CGSize(width: (area.width * scale).rounded(), height: (area.height * scale).rounded())

@@ -260,6 +260,7 @@ struct ContentView: View {
                 Text("Une tuile répétable n'a pas de fond perdu.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            thinness
             toggle("Traits de coupe (PDF)", isOn: $model.cropMarks)
                 .help("Autour de la page, hors du fond perdu : la page du PDF est agrandie. Absents de l'aperçu.")
             toggle("Inverser noir et blanc", isOn: $model.inverted)
@@ -267,6 +268,45 @@ struct ContentView: View {
             toggle("Fond blanc dans le fichier", isOn: $model.whiteBackground)
             toggle("Écrire aussi un fichier réglages (.json) à côté", isOn: $model.writeRecipeFile)
         }
+    }
+
+    private var thinness: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Signaler les épaisseurs sous :")
+            Grid(alignment: .leading, verticalSpacing: 8) {
+                dimension("Trait noir", text: $model.minimumBlack)
+                dimension("Blanc", text: $model.minimumWhite)
+            }
+            if let warning = model.thinWarning {
+                Text(warning.text).font(.callout).foregroundStyle(warning.isProblem ? Color.orange : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Vide : pas de vérification. Demande la valeur à ton imprimeur.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// Un cercle autour de chaque zone trop fine : rouge pour le noir, bleu pour le blanc.
+    /// Sa taille est fixe à l'écran, car la zone elle-même fait souvent moins d'un pixel.
+    private func thinMarks(_ preview: Preview) -> some View {
+        Canvas { context, size in
+            let area = showDetail ? preview.detailArea : preview.pageArea
+            let scale = size.width / area.width
+            let copies = preview.tile == nil ? 1 : 2
+            for spot in model.thinSpots {
+                for n in 0..<copies * copies {
+                    let x = spot.position.x + Double(n % copies) * (preview.tile?.width ?? 0)
+                    let y = spot.position.y + Double(n / copies) * (preview.tile?.height ?? 0)
+                    let center = CGPoint(x: (x - area.minX) * scale, y: (y - area.minY) * scale)
+                    let circle = Path(ellipseIn: CGRect(x: center.x - 6, y: center.y - 6, width: 12, height: 12))
+                    context.stroke(circle, with: .color(.white), lineWidth: 4)
+                    context.stroke(circle, with: .color(spot.isBlack ? .red : .blue), lineWidth: 2)
+                }
+            }
+        }
+        .allowsHitTesting(false)
     }
 
     private var ink: some View {
@@ -360,6 +400,7 @@ struct ContentView: View {
                             color(ink).blendMode(.screen).allowsHitTesting(false)
                         }
                     }
+                    .overlay { thinMarks(preview) }
                     .border(.gray.opacity(0.4))
             }
             if model.isWorking {
