@@ -59,6 +59,10 @@ extension VermiculateResult {
         let bled = trim.insetBy(dx: -bleed * points, dy: -bleed * points)
 
         var content = ""
+        if isTile {
+            // Le pas de répétition pour le nuancier d'Illustrator : un rectangle qui n'est pas peint, derrière le reste.
+            content += "\(n(trim.minX)) \(n(trim.minY)) \(n(trim.width)) \(n(trim.height)) re n\n"
+        }
         if whiteBackground {
             // En ton direct, le blanc est l'absence de cette encre : aucune autre n'apparaît dans le fichier.
             content += ink == nil ? "1 g\n" : "/Encre cs 0 scn\n"

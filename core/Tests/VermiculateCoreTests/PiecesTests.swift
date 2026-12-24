@@ -79,4 +79,49 @@ final class PiecesTests: XCTestCase {
             XCTAssertLessThan(Double(different) / Double(whole.count), 0.0005)
         }
     }
+
+    /// Un trait qui sort d'un côté de la tuile rentre au même endroit de l'autre côté.
+    func testTileEdgesMatch() {
+        for seed in 1...20 {
+            let size = 60.0
+            let result = Vermiculate.generate(.init(width: size, height: size, spacing: 6, black: [0.4, 0.5, 0.6][seed % 3],
+                                                    seed: UInt64(seed), tileable: true))
+            // Les points où une courbe touche chaque bord : gauche, droite, haut, bas.
+            var edges = [[Double]](repeating: [], count: 4)
+            for shape in result.shapes {
+                var from = shape.start
+                for segment in shape.segments {
+                    switch segment {
+                    case .line(let end): from = end
+                    case .curve(_, _, let end):
+                        for p in [from, end] {
+                            if p.x == 0 { edges[0].append(p.y) }
+                            if p.x == size { edges[1].append(p.y) }
+                            if p.y == 0 { edges[2].append(p.x) }
+                            if p.y == size { edges[3].append(p.x) }
+                        }
+                        from = end
+                    }
+                }
+            }
+            for (a, b) in [(edges[0].sorted(), edges[1].sorted()), (edges[2].sorted(), edges[3].sorted())] {
+                XCTAssertEqual(a.count, b.count, "graine \(seed)")
+                for (x, y) in zip(a, b) { XCTAssertEqual(x, y, accuracy: 0.001, "graine \(seed)") }
+            }
+        }
+    }
+
+    /// Le cadre invisible du nuancier d'Illustrator : derrière tout le reste, aux dimensions de la tuile.
+    func testOnlyTilesHaveAFrame() throws {
+        for tileable in [false, true] {
+            let result = Vermiculate.generate(.init(width: 40, height: 30, spacing: 5, black: 0.5, seed: 3, tileable: tileable))
+            let root = try XCTUnwrap(try XMLDocument(xmlString: result.svg(whiteBackground: true)).rootElement())
+            let first = try XCTUnwrap(root.children?.first as? XMLElement)
+            XCTAssertEqual(first.attribute(forName: "fill")?.stringValue, tileable ? "none" : "#fff")
+            if tileable {
+                XCTAssertEqual(first.attribute(forName: "width")?.stringValue, "40")
+                XCTAssertEqual(first.attribute(forName: "height")?.stringValue, "30")
+            }
+        }
+    }
 }

@@ -66,6 +66,8 @@ public struct VermiculateResult: Sendable {
     public let pointCount: Int
     /// Espacement mesuré sur le motif, en mm.
     public let measuredSpacing: Double
+    /// Tuile répétable : les fichiers vectoriels portent un cadre invisible à ses dimensions.
+    var isTile = false
     public var shapeCount: Int { shapes.count }
 
     /// Les formes séparées les unes des autres, chacune avec ses trous.
@@ -99,11 +101,13 @@ public struct VermiculateResult: Sendable {
         let background = whiteBackground
             ? "<rect x=\"\(Vermiculate.number(-bleed))\" y=\"\(Vermiculate.number(-bleed))\" width=\"\(Vermiculate.number(width + 2 * bleed))\" height=\"\(Vermiculate.number(height + 2 * bleed))\" fill=\"#fff\"/>\n"
             : ""
+        // Illustrator prend comme pas de répétition le rectangle sans fond ni contour placé derrière tout le reste.
+        let frame = isTile ? "<rect width=\"\(w)\" height=\"\(h)\" fill=\"none\" stroke=\"none\"/>\n" : ""
         let comment = recipe.map { "<!-- vermiculate-recipe \($0.json(pretty: false)) -->\n" } ?? ""
         return """
         <?xml version="1.0" encoding="UTF-8"?>
         \(comment)<svg xmlns="http://www.w3.org/2000/svg" width="\(w)mm" height="\(h)mm" viewBox="0 0 \(w) \(h)">
-        \(background)<g id="Vermiculate" fill="#000" fill-rule="evenodd">
+        \(frame)\(background)<g id="Vermiculate" fill="#000" fill-rule="evenodd">
         \(paths)</g>
         </svg>
 
@@ -309,7 +313,19 @@ public enum Vermiculate {
             // ou d'une forme qui continue dans le fond perdu.
             let cut = inMillimetres.contains { $0.x <= 0 || $0.y <= 0 || $0.x >= w || $0.y >= h }
             if !cut && abs(signedArea(inMillimetres)) < minimumArea { continue }
-            let reduced = simplified(inMillimetres, tolerance: min(settings.spacing * 0.012, 0.1))
+            // Dans une tuile, le point où un trait quitte le bord doit rester le même des deux côtés du raccord.
+            var crossings = Set<Int>()
+            if settings.tileable && cut {
+                func alongEdge(_ a: Point, _ b: Point) -> Bool {
+                    (a.x <= 0 && b.x <= 0) || (a.y <= 0 && b.y <= 0) || (a.x >= w && b.x >= w) || (a.y >= h && b.y >= h)
+                }
+                let count = inMillimetres.count
+                for i in inMillimetres.indices {
+                    let p = inMillimetres[i], next = inMillimetres[(i + 1) % count], last = inMillimetres[(i + count - 1) % count]
+                    if alongEdge(p, p), !alongEdge(p, next) || !alongEdge(p, last) { crossings.insert(i) }
+                }
+            }
+            let reduced = simplified(inMillimetres, tolerance: min(settings.spacing * 0.012, 0.1), fixed: crossings)
             if reduced.count < 3 { continue }
             var shape = bezierShape(reduced, width: w, height: h, borderTangent: settings.tileable ? tangent : nil)
             shape.isHole = loop.owner != nil
@@ -318,7 +334,8 @@ public enum Vermiculate {
         }
 
         let shapes = loops.indices.flatMap { pieces[$0] ?? [] }
-        return VermiculateResult(width: settings.width, height: settings.height, bleed: bleed, shapes: shapes, pointCount: points, measuredSpacing: measured)
+        return VermiculateResult(width: settings.width, height: settings.height, bleed: bleed, shapes: shapes, pointCount: points, measuredSpacing: measured,
+                                 isTile: settings.tileable)
     }
 
     static func number(_ value: Double) -> String {

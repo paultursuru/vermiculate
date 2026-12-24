@@ -128,6 +128,14 @@ Le ton direct n’existe que dans le PDF : c’est le format conseillé pour l�
 
 Les traits de coupe agrandissent la page du PDF de 9 mm de chaque côté du fond perdu, sans changer les cadres de coupe et de fond perdu. Ils sont en noir seul, ou sur toutes les plaques (« All ») avec un ton direct. Comme l’encre, l’option vaut pour les tuiles et les séries, est enregistrée dans le fichier de réglages et n’est pas changée par les préréglages.
 
+### Utiliser une tuile dans le nuancier d’Illustrator
+
+1. Activer **Motif répétable (tuile)**, puis enregistrer en SVG ou en PDF, sans traits de coupe.
+2. Ouvrir le fichier dans Illustrator, tout sélectionner (`⌘A`) et glisser la sélection dans le panneau Nuancier.
+3. Appliquer la nuance à un objet : le motif se répète aux dimensions exactes de la tuile.
+
+Le fichier contient pour cela, derrière le motif, un rectangle sans fond ni contour aux dimensions de la tuile. Il ne s’imprime pas.
+
 ### Vérifier les épaisseurs
 
 Dans les réglages avancés, saisir une épaisseur minimale en millimètres pour le noir, le blanc ou les deux (vide : pas de vérification). L’aperçu entoure en rouge les traits noirs trop fins et en bleu les blancs trop fins ; l’export reste possible. Un trait coupé par le bord de la page n’est pas signalé, ni ce qui se trouve dans le fond perdu.

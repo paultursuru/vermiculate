@@ -14,7 +14,7 @@ public enum VermiculateError: LocalizedError, Equatable {
 /// Tout ce qu'il faut pour redessiner un motif à l'identique : les réglages et la graine complète.
 public struct VermiculateRecipe: Codable, Equatable, Sendable {
     /// Version du calcul, à augmenter quand un même code ne donne plus le même dessin.
-    public static let engineVersion = 2
+    public static let engineVersion = 3
 
     public var width: Double
     public var height: Double

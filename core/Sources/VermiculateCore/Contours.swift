@@ -81,8 +81,9 @@ func signedArea(_ loop: [Point]) -> Double {
     return total / 2
 }
 
-/// Ramer–Douglas–Peucker sur une boucle fermée.
-func simplified(_ loop: [Point], tolerance: Double) -> [Point] {
+/// Ramer–Douglas–Peucker sur une boucle fermée. Les points de `fixed` sont toujours gardés,
+/// ainsi que le point le plus éloigné entre deux d'entre eux, pour ne pas effacer une bosse très plate.
+func simplified(_ loop: [Point], tolerance: Double, fixed: Set<Int> = []) -> [Point] {
     guard loop.count > 4 else { return loop }
     let first = loop[0]
     let far = loop.indices.max {
@@ -91,7 +92,9 @@ func simplified(_ loop: [Point], tolerance: Double) -> [Point] {
     let points = loop + [first]
     var keep = [Bool](repeating: false, count: points.count)
     keep[0] = true; keep[far] = true; keep[points.count - 1] = true
-    var stack = [(0, far), (far, points.count - 1)]
+    for index in fixed { keep[index] = true }
+    let anchors = points.indices.filter { keep[$0] }
+    var stack = Array(zip(anchors, anchors.dropFirst()))
     while let (a, b) = stack.popLast() {
         guard b > a + 1 else { continue }
         let p = points[a], dx = points[b].x - p.x, dy = points[b].y - p.y
@@ -102,7 +105,7 @@ func simplified(_ loop: [Point], tolerance: Double) -> [Point] {
             let d = hypot(points[i].x - p.x - t * dx, points[i].y - p.y - t * dy)
             if d > worst { worst = d; index = i }
         }
-        if worst > tolerance {
+        if worst > (fixed.contains(a) && fixed.contains(b % loop.count) ? 1e-9 : tolerance) {
             keep[index] = true
             stack.append((a, index)); stack.append((index, b))
         }
