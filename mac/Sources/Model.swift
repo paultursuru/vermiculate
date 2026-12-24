@@ -368,9 +368,13 @@ final class Model: ObservableObject {
         let text = (NSPasteboard.general.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if let value = UInt64(text) {
             setSeed(value)
-        } else if let recipe = try? VermiculateRecipe(json: text) {
-            apply(recipe)
-        } else {
+            return
+        }
+        do {
+            apply(try VermiculateRecipe(json: text))
+        } catch let error as VermiculateError {
+            message = "Presse-papiers : \(error.localizedDescription)"
+        } catch {
             message = "Le presse-papiers ne contient ni réglages enregistrés ni code de motif."
         }
     }
@@ -393,11 +397,13 @@ final class Model: ObservableObject {
                 }
                 json = String(text[start.upperBound..<end.lowerBound])
             }
-            guard let recipe = try? VermiculateRecipe(json: json) else {
+            do {
+                apply(try VermiculateRecipe(json: json))
+            } catch let error as VermiculateError {
+                message = "« \(url.lastPathComponent) » : \(error.localizedDescription)"
+            } catch {
                 message = "« \(url.lastPathComponent) » n'est pas un fichier de réglages Vermiculate."
-                return
             }
-            apply(recipe)
         }
     }
 

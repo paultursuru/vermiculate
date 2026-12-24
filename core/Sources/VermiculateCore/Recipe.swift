@@ -1,7 +1,21 @@
 import Foundation
 
+public enum VermiculateError: LocalizedError, Equatable {
+    case unknownVersion(Int)
+
+    public var errorDescription: String? {
+        switch self {
+        case .unknownVersion(let version):
+            return "ces réglages utilisent la version \(version) du calcul, inconnue ici. Mets Vermiculate à jour pour les ouvrir."
+        }
+    }
+}
+
 /// Tout ce qu'il faut pour redessiner un motif à l'identique : les réglages et la graine complète.
 public struct VermiculateRecipe: Codable, Equatable, Sendable {
+    /// Version du calcul, à augmenter quand un même code ne donne plus le même dessin.
+    public static let engineVersion = 2
+
     public var width: Double
     public var height: Double
     public var spacing: Double
@@ -47,7 +61,7 @@ public struct VermiculateRecipe: Codable, Equatable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: Key.self)
         try container.encode("vermiculate-recipe", forKey: .format)
-        try container.encode(1, forKey: .version)
+        try container.encode(Self.engineVersion, forKey: .version)
         try container.encode(width, forKey: .width)
         try container.encode(height, forKey: .height)
         try container.encode(spacing, forKey: .spacing)
@@ -89,7 +103,15 @@ public struct VermiculateRecipe: Codable, Equatable, Sendable {
         return String(decoding: (try? encoder.encode(self)) ?? Data(), as: UTF8.self)
     }
 
+    /// Refuse une version plus récente que celle de l'app. Le simple décodage ne la vérifie pas,
+    /// pour qu'un seul motif trop récent ne rende pas illisible tout l'historique.
     public init(json: String) throws {
+        // La version est lue d'abord : un format plus récent peut avoir d'autres champs.
+        struct Header: Decodable { let version: Int? }
+        if let version = try JSONDecoder().decode(Header.self, from: Data(json.utf8)).version,
+           !(1...Self.engineVersion).contains(version) {
+            throw VermiculateError.unknownVersion(version)
+        }
         self = try JSONDecoder().decode(VermiculateRecipe.self, from: Data(json.utf8))
     }
 }
