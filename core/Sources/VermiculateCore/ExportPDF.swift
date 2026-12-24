@@ -70,17 +70,20 @@ extension VermiculateResult {
         content += ink == nil ? "0 g\n" : "/Encre cs 1 scn\n"
         if ink?.overprint == true { content += "/Surimpression gs\n" }
         func pair(_ p: CGPoint) -> String { "\(n(p.x)) \(n(p.y))" }
-        for shape in shapes {
-            content += "\(pair(shape.start)) m\n"
-            for segment in shape.segments {
-                switch segment {
-                case .line(let end): content += "\(pair(end)) l\n"
-                case .curve(let c1, let c2, let end): content += "\(pair(c1)) \(pair(c2)) \(pair(end)) c\n"
+        for piece in exportPieces() {
+            for shape in piece {
+                content += "\(pair(shape.start)) m\n"
+                for segment in shape.segments {
+                    switch segment {
+                    case .line(let end): content += "\(pair(end)) l\n"
+                    case .curve(let c1, let c2, let end): content += "\(pair(c1)) \(pair(c2)) \(pair(end)) c\n"
+                    }
                 }
+                content += "h\n"
             }
-            content += "h\n"
+            content += "f*\n"
         }
-        content += shapes.isEmpty ? "Q\n" : "f*\nQ\n"
+        content += "Q\n"
         if cropMarks {
             // En ton direct, les traits sont sur toutes les plaques, pour les caler ; sinon en noir seul.
             content += "q\n" + toMillimetres + (ink == nil ? "0 G\n" : "/Reperes CS 1 SCN\n") + "\(n(0.25 / points)) w\n"

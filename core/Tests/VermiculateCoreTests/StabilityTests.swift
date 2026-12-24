@@ -84,14 +84,17 @@ final class StabilityTests: XCTestCase {
     /// Les motifs enregistrés ne doivent pas bouger. Si une empreinte change, il faut augmenter `engineVersion`.
     func testSavedDrawingsAreUnchanged() {
         func fingerprint(_ settings: VermiculateSettings, inverted: Bool = false) -> String {
+            // Les contours seuls, triés : leur rangement dans le fichier ne compte pas.
             let svg = Vermiculate.generate(settings, inverted: inverted).svg
-            return String(svg.utf8.reduce(0xcbf2_9ce4_8422_2325 as UInt64) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }, radix: 16)
+            let contours = svg.components(separatedBy: " d=\"").dropFirst()
+                .flatMap { $0.prefix { $0 != "\"" }.split(separator: "Z") }.sorted().joined(separator: "Z")
+            return String(contours.utf8.reduce(0xcbf2_9ce4_8422_2325 as UInt64) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }, radix: 16)
         }
         XCTAssertEqual(fingerprint(.init(width: 60, height: 40, spacing: 6, black: 0.5, seed: 1)),
-                       "b26d4bddf4eaf723")
-        XCTAssertEqual(fingerprint(.init(width: 51.3, height: 47.7, spacing: 4.5, black: 0.4, seed: .max, bleed: 3)), "3889d28f508cc883")
+                       "3c8533e69a32dbdd")
+        XCTAssertEqual(fingerprint(.init(width: 51.3, height: 47.7, spacing: 4.5, black: 0.4, seed: .max, bleed: 3)), "5153bed8140872d9")
         XCTAssertEqual(fingerprint(.init(width: 60, height: 40, spacing: 6, black: 0.5, seed: 1, tileable: true)),
-                       "9c192917e1de4f9b")
+                       "37212a2868808e1")
     }
 }
 

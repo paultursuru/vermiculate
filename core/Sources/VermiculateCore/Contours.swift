@@ -5,9 +5,15 @@ struct Point: Equatable {
     var y: Double
 }
 
+struct ContourLoop {
+    var points: [Point]
+    /// Pour un trou : l'indice du contour extérieur de la forme qu'il perce. Nul pour un contour extérieur.
+    var owner: Int?
+}
+
 /// Marching squares : contours fermés de la zone positive, en coordonnées de grille.
 /// La grille doit être bordée de valeurs négatives.
-func contourLoops(_ grid: Grid) -> [[Point]] {
+func contourLoops(_ grid: Grid) -> [ContourLoop] {
     let w = grid.width, h = grid.height
     // Une arête est identifiée par son nœud de départ et son orientation.
     var next = [Int: Int]()
@@ -40,16 +46,28 @@ func contourLoops(_ grid: Grid) -> [[Point]] {
         return Point(x: Double(n % w) + (vertical ? 0 : t), y: Double(n / w) + (vertical ? t : 0))
     }
 
-    var loops = [[Point]]()
+    var loops = [ContourLoop]()
+    // Le contour qui passe entre un nœud et son voisin de droite.
+    var crossedBy = [Int: Int]()
     // Ordre trié pour que le même tirage donne le même fichier.
     for start in next.keys.sorted() where next[start] != nil {
         var loop = [Point]()
         var edge = start
         while let following = next.removeValue(forKey: edge) {
             loop.append(crossing(edge))
+            if edge % 2 == 0 { crossedBy[edge / 2] = loops.count }
             edge = following
         }
-        loops.append(loop)
+        // Le départ est juste au-dessus du point le plus haut du contour : si ce nœud est noir, c'est un trou.
+        // En allant à gauche dans ce noir, on tombe sur le bord de la même forme, ou sur un de ses trous.
+        // Ce contour monte plus haut que celui-ci : il est donc déjà rangé.
+        var owner: Int?
+        var node = start / 2
+        if grid.values[node] > 0 {
+            while grid.values[node - 1] > 0 { node -= 1 }
+            if let left = crossedBy[node - 1] { owner = loops[left].owner ?? left }
+        }
+        loops.append(ContourLoop(points: loop, owner: owner))
     }
     return loops
 }
